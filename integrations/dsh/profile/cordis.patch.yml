@@ -1,0 +1,44 @@
+# Agent Bridge executor profile for DeepSeek Harness (headless).
+# Self-contained provider routes so the bridge does not depend on Codex++'s
+# dynamic DSH injection. Keep this file in sync with AgentHub/config.json.
+- id: llm-pi-ai
+  name: '@deepseek-ai/dsh-llm-pi-ai'
+  config:
+    providers:
+      bailian:
+        displayName: Bailian
+        apiKeyEnv: BAILIAN_API_KEY
+        api: openai-completions
+        baseURL: https://dashscope.aliyuncs.com/compatible-mode/v1
+        retryPolicy:
+          mode: normal
+          maxRetries: 0
+        models:
+          - id: deepseek-v4.1-flash-1214
+            name: DeepSeek-V4.1-Flash-1214
+            input:
+              - text
+              - image
+      codexplus:
+        displayName: Codex++
+        apiKeyEnv: CODEXPLUS_GATEWAY_KEY
+        api: openai-completions
+        baseURL: http://127.0.0.1:57321/gw/dsh/v1
+        retryPolicy:
+          mode: normal
+          maxRetries: 0
+        models:
+          - id: deepseek-v4-flash
+            name: DeepSeek-V4-Flash
+            input:
+              - text
+          - id: gpt-6-astra
+            name: GPT-6-Astra
+            input:
+              - text
+              - image
+- id: agent-default-model
+  name: '@deepseek-ai/dsh-agent-default-model'
+  config:
+    provider: bailian
+    model: deepseek-v4.1-flash-1214

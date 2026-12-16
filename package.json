@@ -1,0 +1,16 @@
+{
+  "name": "agent-hub",
+  "version": "0.1.0",
+  "private": false,
+  "description": "Bridge Antigravity (Gemini 4 Carbon planning) with Codex / DeepSeek Harness executors over MCP, with shared skills, knowledge, files and quota pause.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "setup": "node src/cli.mjs setup",
+    "doctor": "node src/cli.mjs doctor",
+    "test": "node --test"
+  }
+}

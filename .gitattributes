@@ -1,0 +1,3 @@
+* text=auto
+bin/agent-bridge text eol=lf
+*.cmd text eol=crlf

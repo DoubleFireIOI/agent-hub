@@ -1,0 +1,12 @@
+{
+  "name": "agent-bridge",
+  "displayName": "Agent Bridge — Carbon × Codex/DSH",
+  "version": "0.1.0",
+  "description": "Gemini 4 Carbon plans; Codex (GPT-6.3-Astra) or DeepSeek Harness executes. Shares skills, knowledge, files, and quota pause state.",
+  "author": "AgentHub contributors",
+  "suggestedPrompts": [
+    "用 agent-bridge 把下面的方案落地执行：…",
+    "先用共享知识库检索相关背景，再规划并委派执行",
+    "用 DSH 执行这个任务（executor: dsh）"
+  ]
+}

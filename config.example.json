@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "executor": {
+    "default": "codex",
+    "on_quota": "pause",
+    "fallback_order": ["codex", "dsh"],
+    "permission": "workspace-write",
+    "timeout_seconds": 3600,
+    "max_retries": 1,
+    "retry_delay_ms": 2000
+  },
+  "codex": {
+    "enabled": true,
+    "cli": "auto",
+    "cli_search_roots": [],
+    "model": "auto",
+    "model_pattern": "^gpt-(\\d+(?:\\.\\d+)?)-astra$",
+    "model_fallbacks": ["gpt-6.3-astra", "chatgpt/gpt-6.3-astra", "gpt-6.2-astra"],
+    "gateway_models_url": "",
+    "codex_config": "~/.codex/config.toml",
+    "gateway_token_config_key": "experimental_bearer_token"
+  },
+  "dsh": {
+    "enabled": false,
+    "cli": "auto",
+    "profile": "agent-executor",
+    "provider": "bailian",
+    "model": "deepseek-v4.1-flash-1214",
+    "auto_upgrade": true,
+    "model_pattern": "^deepseek-v4(?:\\.\\d+)?-flash(?:-\\d+)?$",
+    "models_url": "https://dashscope.aliyuncs.com/compatible-mode/v1/models",
+    "fallback_models": [
+      { "provider": "codexplus", "model": "deepseek-v4-flash" },
+      { "provider": "codexplus", "model": "gpt-6-astra" }
+    ],
+    "credential_file": "~/.dsh/.credentials.yaml",
+    "credential_refs": ["BAILIAN_API_KEY", "CODEXPLUS_GATEWAY_KEY", "DEEPSEEK_API_KEY", "TENCENT_API_KEY"]
+  },
+  "brain": {
+    "preferred": "Gemini 4 Carbon",
+    "model_pattern": "carbon",
+    "enforce_model": true,
+    "enforce_scope": "bridge"
+  },
+  "quota": {
+    "auto_resume": false,
+    "pause_on": ["quota", "rate_limit", "auth", "model_unavailable", "missing_credential", "repeated_error"]
+  },
+  "knowledge": {
+    "extra_search_paths": []
+  },
+  "antigravity": {
+    "global_config_dir": "~/.gemini/config",
+    "plugin_name": "agent-bridge"
+  },
+  "codex_agents_file": "~/.codex/AGENTS.md"
+}

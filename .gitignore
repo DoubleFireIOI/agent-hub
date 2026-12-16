@@ -1,0 +1,43 @@
+# Local configuration and secrets
+config.json
+.env
+.env.*
+*.credentials.yaml
+auth.json
+profiles.json
+launcher/
+bin/AgentHubLauncher.cmd
+
+# Runtime data / logs / backups
+state/
+logs/
+backups/
+*.log
+shared/inbox/*
+!shared/inbox/README.md
+
+# Personal knowledge notes (keep only the generic templates)
+shared/knowledge/topics/*
+!shared/knowledge/topics/.gitkeep
+shared/knowledge/projects.md
+shared/knowledge/*.local.md
+
+# User-installed / third-party skills (repo ships only the two original skills)
+shared/skills/*
+!shared/skills/agent-bridge/
+!shared/skills/agent-bridge/**
+!shared/skills/shared-knowledge/
+!shared/skills/shared-knowledge/**
+
+# Generated Antigravity plugin files (contain machine-specific absolute paths)
+integrations/antigravity/mcp_config.json
+integrations/antigravity/hooks.json
+
+# Local tests / research notes / dependencies
+tests/e2e/
+docs/research/
+node_modules/
+.DS_Store
+Thumbs.db
+*.bak
+*.bak-*
