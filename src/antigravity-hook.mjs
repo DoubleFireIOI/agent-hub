@@ -235,6 +235,13 @@ function handlePreInvocation(config, payload) {
     return;
   }
 
+  const pending = pendingCompletionNotification(config, payload.conversationId);
+  if (pending) {
+    clearDelegateMarker(config, payload.conversationId);
+    logLine(config, `PreInvocation inject pending completion: conversation=${payload.conversationId} runs=${pending.runs.map((r) => `${r.run_id}:${r.status}`).join(',')}`);
+    out({ injectSteps: [{ systemMessage: { systemMessage: pending.text } }], terminationBehavior: '' });
+    return;
+  }
   out({ injectSteps: [], terminationBehavior: '' });
 }
 
@@ -278,6 +285,45 @@ function recordDelegateMarker(config, payload) {
 function clearDelegateMarker(config, conversationId) {
   if (!conversationId) return;
   try { fs.unlinkSync(stopMarkerPath(config, conversationId)); } catch {}
+}
+
+function markMarkerNeedsNotify(config, conversationId) {
+  if (!conversationId) return;
+  const file = stopMarkerPath(config, conversationId);
+  const cur = readJson(file, null);
+  if (!cur) return;
+  cur.needsNotify = true;
+  cur.updated_at = nowIso();
+  try { writeJsonAtomic(file, cur); } catch {}
+}
+
+function pendingCompletionNotification(config, conversationId) {
+  if (!conversationId) return null;
+  const marker = readJson(stopMarkerPath(config, conversationId), null);
+  if (!marker || !marker.needsNotify) return null;
+  const pending = Array.isArray(marker.pending)
+    ? marker.pending.filter((p) => p && Number.isFinite(Number(p.at)))
+    : [];
+  if (!pending.length) return null;
+  const needsNotify = Boolean(marker.needsNotify);
+  const since = Math.min(...pending.map((p) => Number(p.at))) - STOP_WAIT_SLACK_MS;
+  const all = runsSince(config, since);
+  if (all.some(isActiveRun)) return null;
+  if (!all.length) return null;
+  return { runs: all, text: buildStopContinueReason(all) };
+}
+
+function markerNeedsCompletionWatch(config, conversationId) {
+  if (!conversationId) return false;
+  const marker = readJson(stopMarkerPath(config, conversationId), null);
+  if (!marker) return false;
+  if (marker.needsNotify) return true;
+  const pending = Array.isArray(marker.pending)
+    ? marker.pending.filter((p) => p && Number.isFinite(Number(p.at)))
+    : [];
+  if (!pending.length) return false;
+  const since = Math.min(...pending.map((p) => Number(p.at))) - STOP_WAIT_SLACK_MS;
+  return runsSince(config, since).some(isActiveRun);
 }
 
 function listRunManifests(config) {
@@ -390,7 +436,12 @@ async function waitForBackgroundRuns(config, payload) {
 
   let active = all.filter(isActiveRun);
   if (!active.length) {
+    const finished = runsSince(config, since);
     clearDelegateMarker(config, conversationId);
+    if (needsNotify && finished.length) {
+      logLine(config, `Stop wait done: conversation=${conversationId} runs=${finished.map((r) => `${r.run_id}:${r.status}`).join(',')} -> continue (deferred notify)`);
+      return { decision: 'continue', reason: buildStopContinueReason(finished) };
+    }
     return null;
   }
   const deadInitial = active.filter((r) => r.worker_pid && !pidAlive(Number(r.worker_pid)));
@@ -441,7 +492,12 @@ async function handleStop(config, payload) {
     // or brain is already paused, or because of a model guard) is not a new
     // brain API failure. Do not re-pause the brain from our own injected text.
     if (payload.terminationReason === 'TERMINAL_CUSTOM_HOOK') {
-      clearDelegateMarker(config, payload.conversationId);
+      // Keep a pending completion marker: while paused, Antigravity may
+      // terminate at PreInvocation repeatedly, and we still must notify Brain
+      // once the background run finishes and the pause is cleared.
+      if (!markerNeedsCompletionWatch(config, payload.conversationId)) {
+        clearDelegateMarker(config, payload.conversationId);
+      }
       logLine(config, `Stop custom-hook termination; no new brain pause`);
       out({});
       return;
@@ -461,7 +517,12 @@ async function handleStop(config, payload) {
         });
         logLine(config, `brain paused: ${entry.kind} ${shortText(message, 300)}`);
       }
-      clearDelegateMarker(config, payload.conversationId);
+      if (markerNeedsCompletionWatch(config, payload.conversationId)) {
+        markMarkerNeedsNotify(config, payload.conversationId);
+        logLine(config, `Stop wait: brain paused; keeping completion marker for conversation=${payload.conversationId}`);
+      } else {
+        clearDelegateMarker(config, payload.conversationId);
+      }
     } else if (payload.terminationReason === 'NO_TOOL_CALL' || !payload.terminationReason) {
       const decision = await waitForBackgroundRuns(config, payload);
       if (decision) {

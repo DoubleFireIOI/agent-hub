@@ -182,3 +182,44 @@ test('Stop hook marks a dead-worker running run as interrupted and continues', (
     fs.rmSync(hub.dir, { recursive: true, force: true });
   }
 });
+
+test('Brain pause keeps the completion marker and the next PreInvocation injects the finished run', () => {
+  const hub = makeHub();
+  const conv = 'conv-pause-notify-' + Date.now();
+  try {
+    runHookSync(hub, 'PreToolUse', preToolPayload(conv));
+    const runId = 'run-pause-notify-' + Date.now();
+    const run = writeRun(hub, runId, { status: 'running' });
+
+    // Brain fails while the background run is still active: pause, but keep a
+    // deferred notification marker instead of dropping the run.
+    const stop = runHookSync(hub, 'Stop', stopPayload(conv, { error: 'API error (attempt 1): request failed: EOF' }));
+    assert.deepEqual(JSON.parse(stop.out), {});
+    const quota = JSON.parse(fs.readFileSync(path.join(hub.dir, 'state', 'quota.json'), 'utf8'));
+    assert.ok(quota.paused['brain:*']);
+    const markerDir = path.join(hub.dir, 'state', 'hook-stop-wait');
+    const markerFile = path.join(markerDir, fs.readdirSync(markerDir)[0]);
+    assert.equal(JSON.parse(fs.readFileSync(markerFile, 'utf8')).needsNotify, true);
+
+    // User clears the pause; the run finishes.
+    fs.writeFileSync(path.join(hub.dir, 'state', 'quota.json'), JSON.stringify({ version: 1, paused: {} }), 'utf8');
+    run.manifest.status = 'completed';
+    run.manifest.result = { status: 'completed', kind: 'ok', summary: 'LATE_SIGNAL_OK' };
+    run.manifest.final_message_excerpt = 'LATE_SIGNAL_OK';
+    fs.writeFileSync(path.join(run.runDir, 'manifest.json'), JSON.stringify(run.manifest, null, 2), 'utf8');
+
+    const pre = runHookSync(hub, 'PreInvocation', {
+      hookEventName: 'PreInvocation', conversationId: conv, modelName: 'gemini-4-carbon-medium', transcriptPath: '',
+    });
+    const preParsed = JSON.parse(pre.out);
+    const injected = preParsed.injectSteps && preParsed.injectSteps[0] && preParsed.injectSteps[0].systemMessage
+      ? preParsed.injectSteps[0].systemMessage.systemMessage
+      : '';
+    assert.match(injected, /后台桥接运行已完成/);
+    assert.match(injected, new RegExp(runId));
+    assert.match(injected, /LATE_SIGNAL_OK/);
+    assert.equal(fs.existsSync(markerDir) && fs.readdirSync(markerDir).length > 0, false);
+  } finally {
+    fs.rmSync(hub.dir, { recursive: true, force: true });
+  }
+});
