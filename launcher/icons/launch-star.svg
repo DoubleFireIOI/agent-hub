@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="bg" x1="100" y1="60" x2="930" y2="980" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#6d28d9"/>
+      <stop offset="0.45" stop-color="#4338ca"/>
+      <stop offset="0.78" stop-color="#0e7490"/>
+      <stop offset="1" stop-color="#0891b2"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.3" cy="0.12" r="0.9">
+      <stop stop-color="#ffffff" stop-opacity="0.32"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="starGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop stop-color="#ffffff" stop-opacity="0.5"/>
+      <stop offset="0.55" stop-color="#c4b5fd" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="starGrad" x1="512" y1="150" x2="512" y2="874" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#ffffff"/>
+      <stop offset="0.7" stop-color="#f0f4ff"/>
+      <stop offset="1" stop-color="#dbeafe"/>
+    </linearGradient>
+    <filter id="softShadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="24" stdDeviation="28" flood-color="#1e1b4b" flood-opacity="0.4"/>
+    </filter>
+  </defs>
+
+  <rect x="54" y="54" width="916" height="916" rx="228" fill="url(#bg)"/>
+  <rect x="54" y="54" width="916" height="916" rx="228" fill="url(#glow)"/>
+  <rect x="78" y="78" width="868" height="868" rx="204" fill="none" stroke="#ffffff" stroke-opacity="0.16" stroke-width="6"/>
+
+  <g transform="rotate(-18 512 512)" fill="none" stroke="#ffffff" stroke-opacity="0.72" stroke-width="24">
+    <ellipse cx="512" cy="512" rx="360" ry="258"/>
+  </g>
+  <circle cx="806" cy="330" r="30" fill="#fbbf24" stroke="#ffffff" stroke-opacity="0.9" stroke-width="8"/>
+
+  <circle cx="512" cy="512" r="350" fill="url(#starGlow)"/>
+  <g filter="url(#softShadow)">
+    <path d="M512 138 L594 430 L886 512 L594 594 L512 886 L430 594 L138 512 L430 430 Z" fill="url(#starGrad)"/>
+  </g>
+  <circle cx="512" cy="512" r="96" fill="#0a0d18"/>
+  <circle cx="512" cy="512" r="44" fill="#e9e6ff"/>
+</svg>

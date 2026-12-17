@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>AgentHub 启动台</title>
+  <link rel="icon" type="image/svg+xml" href="/icon.svg">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="bg-aurora aurora-a" aria-hidden="true"></div>
+  <div class="bg-aurora aurora-b" aria-hidden="true"></div>
+  <div class="bg-aurora aurora-c" aria-hidden="true"></div>
+  <div class="bg-grid" aria-hidden="true"></div>
+
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <img src="/icon.svg" alt="">
+        </div>
+        <div class="brand-copy">
+          <div class="brand-name">AgentHub</div>
+          <div class="brand-sub">Antigravity 启动台</div>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button id="mcpQuick" class="mcp-quick" type="button" title="查看 MCP 与桥接状态">
+          <span class="mcp-dot" id="mcpQuickDot"></span><span id="mcpQuickText">MCP</span>
+        </button>
+        <span id="syncHint" class="sync-hint" aria-live="polite"></span>
+        <button id="refreshBtn" class="icon-btn" type="button" title="刷新状态" aria-label="刷新状态">
+          <span data-icon="refresh"></span>
+        </button>
+        <button id="quitBtn" class="icon-btn" type="button" title="退出启动器" aria-label="退出启动器">
+          <span data-icon="power"></span>
+        </button>
+      </div>
+    </header>
+
+    <div id="bannerStack" class="banner-stack" aria-live="polite"></div>
+
+    <main>
+      <section class="status-grid" aria-label="当前状态">
+        <article class="status-card" id="modeCard">
+          <div class="status-head">
+            <span class="status-icon" data-icon="sparkles"></span>
+            <span class="eyebrow">当前模式</span>
+            <span class="pill" id="modePill">—</span>
+          </div>
+          <div class="status-value" id="modeValue">—</div>
+          <div class="status-detail" id="modeDetail">正在读取配置…</div>
+        </article>
+        <article class="status-card" id="codexCard">
+          <div class="status-head">
+            <span class="status-icon" data-icon="terminal"></span>
+            <span class="eyebrow">Codex 路由</span>
+            <span class="pill" id="codexPill">—</span>
+          </div>
+          <div class="status-value truncate" id="codexValue">—</div>
+          <div class="status-detail" id="codexDetail">正在读取 Codex 配置…</div>
+        </article>
+        <article class="status-card" id="officialCard">
+          <div class="status-head">
+            <span class="status-icon" data-icon="google"></span>
+            <span class="eyebrow">当前官方账号</span>
+            <span class="pill" id="officialPill">—</span>
+          </div>
+          <div class="status-value truncate" id="officialValue">—</div>
+          <div class="status-detail" id="officialDetail">正在读取配置…</div>
+        </article>
+        <article class="status-card" id="convCard">
+          <div class="status-head">
+            <span class="status-icon" data-icon="chat"></span>
+            <span class="eyebrow">共享对话库</span>
+            <span class="pill info">共享</span>
+          </div>
+          <div class="status-value"><span id="convCount">—</span><span class="unit"> 个会话</span></div>
+          <div class="status-detail" id="convDetail">正在读取配置…</div>
+        </article>
+      </section>
+
+      <section class="section route-section" id="routeSection">
+        <div class="section-head">
+          <div>
+            <h2>总览</h2>
+            <p>Antigravity 与 Codex 的流量去向，以及官方 / 中转的一键切换</p>
+          </div>
+          <button id="routeRefreshBtn" class="btn subtle small" type="button">
+            <span data-icon="refresh"></span><span>刷新路由</span>
+          </button>
+        </div>
+
+        <div class="route-topology" aria-label="路由拓扑">
+          <svg class="route-links" viewBox="0 0 1000 300" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M 245 70 C 330 70 360 150 430 150"/>
+            <path d="M 245 150 C 330 150 360 150 430 150"/>
+            <path d="M 245 230 C 330 230 360 150 430 150"/>
+            <path d="M 570 150 C 640 150 665 62 750 62"/>
+            <path d="M 570 150 C 640 150 665 112 750 112"/>
+            <path d="M 570 150 C 640 150 665 188 750 188"/>
+            <path d="M 570 150 C 640 150 665 238 750 238"/>
+          </svg>
+          <div class="route-col">
+            <div class="route-col-head"><span>Agent</span><span>当前路由</span></div>
+            <div class="route-node" id="routeAgentAnt">
+              <span class="route-node-icon ant"><img src="/icon.svg" alt=""></span>
+              <span class="route-node-text"><b>Antigravity</b><small id="routeAgentAntText">—</small></span>
+              <span class="pill" id="routeAgentAntPill">—</span>
+            </div>
+            <div class="route-node" id="routeAgentCodex">
+              <span class="route-node-icon codex">C</span>
+              <span class="route-node-text"><b>Codex</b><small id="routeAgentCodexText">—</small></span>
+              <span class="pill" id="routeAgentCodexPill">—</span>
+            </div>
+            <div class="route-node" id="routeAgentDsh">
+              <span class="route-node-icon dsh">D</span>
+              <span class="route-node-text"><b>DeepSeek Harness</b><small id="routeAgentDshText">执行器 · 备用</small></span>
+              <span class="pill info">备用</span>
+            </div>
+          </div>
+          <div class="route-core">
+            <div class="route-core-head">
+              <img src="/icon.svg" alt="">
+              <span><strong>AgentHub</strong><small>路由中心 · <span id="routeCoreStatus">本地</span></small></span>
+            </div>
+            <div class="route-core-stats">
+              <div><b id="routeStatConv">—</b><small>对话</small></div>
+              <div><b id="routeStatMcp">—</b><small>MCP 工具</small></div>
+              <div><b id="routeStatRuns">—</b><small>最近委派</small></div>
+              <div><b id="routeStatGateway">—</b><small>Codex++</small></div>
+            </div>
+          </div>
+          <div class="route-col">
+            <div class="route-col-head"><span>Provider</span><span>状态</span></div>
+            <div class="route-node provider" id="routeProvAntOfficial">
+              <span class="route-node-icon official" data-icon="google"></span>
+              <span class="route-node-text"><b>官方账号</b><small id="routeProvAntOfficialText">—</small></span>
+              <span class="pill" id="routeProvAntOfficialPill">—</span>
+            </div>
+            <div class="route-node provider" id="routeProvAntRelay">
+              <span class="route-node-icon relay" data-icon="bolt"></span>
+              <span class="route-node-text"><b>Antigravity 中转</b><small id="routeProvAntRelayText">—</small></span>
+              <span class="pill" id="routeProvAntRelayPill">—</span>
+            </div>
+            <div class="route-node provider" id="routeProvCodexOfficial">
+              <span class="route-node-icon codex-provider" data-icon="terminal"></span>
+              <span class="route-node-text"><b>Codex 官方额度</b><small id="routeProvCodexOfficialText">—</small></span>
+              <span class="pill" id="routeProvCodexOfficialPill">—</span>
+            </div>
+            <div class="route-node provider" id="routeProvCodexRelay">
+              <span class="route-node-icon relay" data-icon="bolt"></span>
+              <span class="route-node-text"><b>Codex 中转</b><small id="routeProvCodexRelayText">—</small></span>
+              <span class="pill" id="routeProvCodexRelayPill">—</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="route-controls">
+          <article class="route-card">
+            <div class="route-card-head">
+              <span class="route-agent-icon ant"><img src="/icon.svg" alt=""></span>
+              <div class="route-card-title"><b>Antigravity</b><small>官方账号 / 中转网关</small></div>
+              <span class="pill" id="antRoutePill">—</span>
+            </div>
+            <div class="segmented route-seg" id="antModeSeg" role="group" aria-label="Antigravity 路由">
+              <button type="button" data-ant-mode="official">官方账号</button>
+              <button type="button" data-ant-mode="relay">中转网关</button>
+            </div>
+            <div class="field">
+              <label for="antProfileSelect">使用配置 <small>切换前需退出 Antigravity</small></label>
+              <select class="input" id="antProfileSelect"></select>
+            </div>
+            <div class="route-selected">
+              <span id="selectedIcon" class="launch-icon"></span><b id="selectedName">未选择配置</b><span id="selectedBadge" class="chip hidden"></span>
+            </div>
+            <p id="selectedHint" class="route-hint">从上方选择一个配置。</p>
+            <div class="route-card-foot">
+              <label class="toggle-label" for="autoLaunch">
+                <span class="toggle"><input id="autoLaunch" type="checkbox" checked><span class="toggle-track" aria-hidden="true"></span></span>
+                <span>切换后启动 Antigravity</span>
+              </label>
+              <button id="switchBtn" class="btn primary" type="button" disabled>
+                <span class="btn-icon" data-icon="rocket"></span><span class="btn-label">切换并启动</span>
+              </button>
+            </div>
+          </article>
+
+          <article class="route-card">
+            <div class="route-card-head">
+              <span class="route-agent-icon codex">C</span>
+              <div class="route-card-title"><b>Codex</b><small>官方额度 / 中转 · 经 Codex++ 网关</small></div>
+              <span class="pill" id="codexModePill">—</span>
+            </div>
+            <div class="segmented route-seg" id="codexModeSeg" role="group" aria-label="Codex 路由">
+              <button type="button" data-codex-mode="official">官方额度</button>
+              <button type="button" data-codex-mode="relay">中转</button>
+            </div>
+            <div id="codexOfficialFields" class="codex-fields">
+              <div class="field">
+                <label for="codexOfficialModel">官方模型 <small>chatgpt/...</small></label>
+                <select class="input" id="codexOfficialModel"></select>
+              </div>
+            </div>
+            <div id="codexRelayFields" class="codex-fields hidden">
+              <div class="field-row">
+                <div class="field">
+                  <label for="codexRelayProvider">中转供应商</label>
+                  <select class="input" id="codexRelayProvider"></select>
+                </div>
+                <div class="field">
+                  <label for="codexRelayModel">模型</label>
+                  <select class="input" id="codexRelayModel"></select>
+                </div>
+              </div>
+            </div>
+            <div class="route-note" id="codexNote">正在读取 Codex 配置…</div>
+            <div class="route-card-foot">
+              <span class="route-current truncate" id="codexCurrent">当前：—</span>
+              <button id="codexApplyBtn" class="btn primary" type="button">
+                <span class="btn-icon" data-icon="check"></span><span class="btn-label">应用 Codex 路由</span>
+              </button>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <div>
+            <h2>启动配置</h2>
+            <p>选择官方账号或中转，切换后启动 Antigravity</p>
+          </div>
+          <button id="addRelayBtn" class="btn subtle" type="button">
+            <span data-icon="plus"></span><span>添加中转</span>
+          </button>
+        </div>
+        <div id="profileGrid" class="profile-grid" role="listbox" aria-label="启动配置"></div>
+        <div id="emptyProfiles" class="empty hidden">
+          <div class="empty-icon" data-icon="layers"></div>
+          <b>还没有启动配置</b>
+          <p>先保存当前官方账号，或添加一个中转。</p>
+        </div>
+      </section>
+
+      <section class="section tools-section">
+        <div class="section-head">
+          <div>
+            <h2>更多操作</h2>
+            <p>账号快照、对话备份与 Hub 工具</p>
+          </div>
+        </div>
+        <div class="tools-grid">
+          <button class="tool" id="saveOfficialBtn" type="button">
+            <span class="tool-icon" data-icon="save"></span>
+            <span class="tool-copy"><b>保存当前官方账号</b><small>把当前登录态存为快照</small></span>
+          </button>
+          <button class="tool" id="newOfficialBtn" type="button">
+            <span class="tool-icon" data-icon="userPlus"></span>
+            <span class="tool-copy"><b>添加新官方账号</b><small>清空登录态并重新登录</small></span>
+          </button>
+          <button class="tool" id="officialKeepBtn" type="button">
+            <span class="tool-icon" data-icon="shield"></span>
+            <span class="tool-copy"><b>回官方（保留登录）</b><small>只关闭网关，不换账号</small></span>
+          </button>
+          <button class="tool danger" id="deleteBtn" type="button">
+            <span class="tool-icon" data-icon="trash"></span>
+            <span class="tool-copy"><b>删除选中配置</b><small>只删配置，不动对话</small></span>
+          </button>
+          <button class="tool" id="backupIndexBtn" type="button">
+            <span class="tool-icon" data-icon="archive"></span>
+            <span class="tool-copy"><b>备份对话索引</b><small>快速备份，可随时执行</small></span>
+          </button>
+          <button class="tool" id="backupFullBtn" type="button">
+            <span class="tool-icon" data-icon="database"></span>
+            <span class="tool-copy"><b>全量镜像对话</b><small>首次约 3–4 GB，耗时较长</small></span>
+          </button>
+          <button class="tool" id="openHubBtn" type="button">
+            <span class="tool-icon" data-icon="folder"></span>
+            <span class="tool-copy"><b>打开 Hub 目录</b><small>技能、知识库与共享文件</small></span>
+          </button>
+          <button class="tool" id="helpBtn" type="button">
+            <span class="tool-icon" data-icon="help"></span>
+            <span class="tool-copy"><b>帮助</b><small>使用步骤与常见问题</small></span>
+          </button>
+        </div>
+      </section>
+
+      <section class="section mcp-section" id="mcpSection">
+        <div class="section-head mcp-head">
+          <div>
+            <h2>MCP · 桥接</h2>
+            <p>Agent Bridge 插件、Antigravity 连接与最近委派</p>
+          </div>
+          <div class="mcp-actions">
+            <button id="mcpRefreshBtn" class="btn subtle small" type="button">
+              <span data-icon="refresh"></span><span>重新连接</span>
+            </button>
+            <button id="mcpSyncBtn" class="btn subtle small" type="button">
+              <span data-icon="plug"></span><span>同步插件</span>
+            </button>
+            <button id="mcpDoctorBtn" class="btn ghost small" type="button">
+              <span data-icon="activity"></span><span>运行诊断</span>
+            </button>
+          </div>
+        </div>
+        <div class="mcp-grid">
+          <article class="mcp-card">
+            <div class="mcp-card-head">
+              <span class="mcp-icon" data-icon="plug"></span>
+              <div class="mcp-card-title"><b>MCP 连接</b><small id="mcpServerSub">agent-bridge</small></div>
+              <span class="pill" id="mcpPill">读取中</span>
+            </div>
+            <div class="mcp-status-line">
+              <span class="mcp-dot" id="mcpCardDot"></span><b id="mcpStatusText">正在读取连接状态…</b>
+            </div>
+            <div class="mcp-tools" id="mcpTools"></div>
+            <div class="mcp-detail" id="mcpDetail"></div>
+            <div class="mcp-plugin-row" id="mcpPluginRow"></div>
+            <div class="mcp-card-actions">
+              <button id="mcpOpenBtn" class="btn ghost small" type="button">
+                <span data-icon="folder"></span><span>打开插件目录</span>
+              </button>
+            </div>
+          </article>
+          <article class="mcp-card">
+            <div class="mcp-card-head">
+              <span class="mcp-icon" data-icon="cpu"></span>
+              <div class="mcp-card-title"><b>桥接状态</b><small>规划大脑与暂停保护</small></div>
+              <span class="pill" id="bridgePill">—</span>
+            </div>
+            <div class="bridge-model" id="bridgeModel">—</div>
+            <div class="bridge-seen" id="bridgeSeen"></div>
+            <div class="bridge-chips" id="bridgeChips"></div>
+            <div class="bridge-paused" id="bridgePaused"></div>
+            <button id="resumeBridgeBtn" class="btn primary small hidden" type="button">
+              <span data-icon="play"></span><span>恢复暂停</span>
+            </button>
+          </article>
+          <article class="mcp-card">
+            <div class="mcp-card-head">
+              <span class="mcp-icon" data-icon="history"></span>
+              <div class="mcp-card-title"><b>最近委派</b><small>bridge_delegate 运行记录</small></div>
+              <span class="pill info" id="runsPill">—</span>
+            </div>
+            <div class="run-list" id="mcpRuns"><div class="mcp-empty">正在读取…</div></div>
+          </article>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span class="footer-item"><span class="dot-safe"></span>所有配置共用同一份本地对话库</span>
+      <span class="footer-sep">·</span>
+      <span class="footer-item">切换前请完全退出 Antigravity（含托盘）</span>
+      <span class="footer-path" id="hubRoot">AgentHub</span>
+    </footer>
+  </div>
+
+  <div id="toasts" class="toasts" aria-live="polite" aria-atomic="false"></div>
+  <div id="modalRoot" class="modal-root hidden" aria-hidden="true"></div>
+
+  <div id="boot" class="boot">
+    <div class="boot-mark">
+      <img src="/icon.svg" alt="">
+    </div>
+    <div class="boot-text">正在读取配置<span class="boot-dots"><i>.</i><i>.</i><i>.</i></span></div>
+    <div class="boot-sub" id="bootSub">连接本地启动器服务</div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

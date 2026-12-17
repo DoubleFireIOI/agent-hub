@@ -89,7 +89,13 @@ export function formatGatewayStatus(summary, config) {
 export function setGateway(config, {
   url, model, wireProtocol = 'openai', apiKey = '', displayName = '', customHeaders = undefined, ts = localStamp(),
 } = {}) {
-  if (!url || !/^https?:\/\//i.test(url)) throw new Error('gateway url must start with http:// or https://');
+  if (!url || !/^https?:\/\//i.test(url)) throw new Error('gateway url must be a full http(s) URL, e.g. https://relay.example/api');
+  try {
+    const parsed = new URL(url);
+    if (!parsed.hostname) throw new Error('missing host');
+  } catch {
+    throw new Error('gateway url must be a full http(s) URL with a host, e.g. https://relay.example/api (not just https://)');
+  }
   if (!model) throw new Error('gateway model id is required');
   if (!['openai', 'genai'].includes(wireProtocol)) throw new Error('wireProtocol must be "openai" or "genai"');
   const { path: configPath, exists, doc } = readAgentConfig(config);

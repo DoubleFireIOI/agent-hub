@@ -9,6 +9,7 @@ AgentHub 是一个本地、无云端的 MCP 桥接层：
 - **共享**：技能（skills）、知识库（knowledge）、用户文件（workspace / `files[]` / inbox）、运行记录、暂停状态。
 - **不循环报错**：模型额度/限流/认证/模型不可用/凭据缺失时，立即暂停并返回 `[AGENT_BRIDGE_PAUSED]`；不自动重试、不静默切换模型。
 - **抗模型更新**：Codex 可自动发现最新 CLI / 网关模型；DSH 可自动选择最新 flash 模型；大脑模型由 Antigravity 选择并按模式校验。
+- **图形启动器（可选）**：Windows 上的本地 Web 界面，图形化切换 Antigravity 官方账号 / 中转、控制 Codex 官方额度 / 中转，并查看/管理 Agent Bridge MCP 与桥接状态。
 
 > 本项目不附带任何模型账号、API Key、第三方技能或私有知识内容。你需要自己安装并登录 Antigravity / Codex /（可选）DSH，并配置模型访问。
 
@@ -44,6 +45,7 @@ Antigravity 侧由 `agent-bridge` 插件提供 MCP 配置、生命周期 hooks �
 | **Codex CLI** | 使用 Codex 执行器时必需 | 能非交互运行 `codex exec`；支持 `--json`、`-m`、`-s` 等 |
 | **DeepSeek Harness（DSH）** | 可选 | 只在启用 `executor:"dsh"` 时需要；需安装 DSH 并配置凭据 |
 | **Codex++ 本地网关** | 可选 | 用于把 `gpt-*` 模型（如 GPT-6.3-Astra）暴露为本地 OpenAI 兼容服务；仅在你使用它时需要，不是通用要求 |
+| **Edge 或 Chrome** | 启动器可选 | 用于以应用窗口显示本地 Web 启动器；不安装也可用 CLI/旧 WinForms 界面 |
 | **模型账号/API Key** | 必需 | 由你通过官方账号、Codex++、Bailian 或中转站提供；不随仓库分发 |
 
 > 本项目主要面向 **Windows**（插件 hooks、`bin/agent-bridge.cmd`、DSH `.cmd` 等已按 Windows 调优）；核心 Node 代码和 CLI 已尽量用 `path`/`process.execPath`/POSIX 分支，macOS/Linux 可运行但需要按你的环境验证（见 §12）。
@@ -62,6 +64,9 @@ node src\cli.mjs setup
 
 # 3. 健康检查
 node src\cli.mjs doctor
+
+# 4. （可选）打开图形启动器
+.\bin\AgentHubWeb.cmd
 ```
 
 Windows 也可以直接用 `bin\agent-bridge.cmd`；POSIX 用 `./bin/agent-bridge`（首次可 `chmod +x`）。
@@ -227,6 +232,7 @@ node src\cli.mjs gateway show
 ## 11. 安全与隐私
 
 - **不要提交** `config.json`、`.env`、`~/.dsh/.credentials.yaml`、`~/.codex/auth.json`、账号/token/keyring 快照、`state/`、`logs/`、`backups/`、私有知识/技能、运行记录。仓库 `.gitignore` 已覆盖常见项，但请提交前自行 `git status` 检查。
+- 启动器的 `profiles.json`、`launcher/.web-profile/`、官方账号快照与中转 API key（存 Windows Credential Manager）同样不入库；`backups/launcher/` 可能含 gateway 配置副本（Antigravity 要求 key 明文写入配置），不要外传。
 - 配置中的 API Key 只保存在本机；`gateway set --api-key-env` 从环境变量读取后写入 `~/.gemini/config/config.json`（Antigravity 需要），请保护该文件权限；不要发到聊天或提交。
 - 执行器默认 `permission:"workspace-write"`；`danger-full-access` 仅在你明确授权时使用。
 - 本仓库不包含、也不分发 Antigravity、Codex、Codex++、DeepSeek Harness 或任何第三方模型/技能；请遵守各自许可证与条款。
@@ -255,7 +261,10 @@ agent-hub/
 ├─ README.md / LICENSE / .gitignore
 ├─ bin/
 │  ├─ agent-bridge.cmd        # Windows
-│  └─ agent-bridge            # POSIX
+│  ├─ agent-bridge            # POSIX
+│  ├─ AgentHubWeb.cmd         # 启动 Web 启动器
+│  ├─ AgentHubGui.cmd         # 旧 WinForms 启动器（回退）
+│  └─ AgentHubLauncher.cmd    # 控制台菜单
 ├─ mcp/server.mjs             # stdio MCP server
 ├─ src/
 │  ├─ cli.mjs                 # CLI（setup/doctor/delegate/status/...）
@@ -276,6 +285,12 @@ agent-hub/
 │  ├─ knowledge/{README.md,INDEX.md,topics/}
 │  └─ inbox/README.md
 ├─ docs/{contracts.md,tool-surface.md}
+├─ launcher/
+│  ├─ AgentHubLauncher.ps1 / LauncherGui.ps1 / CredentialStore.ps1
+│  ├─ server.mjs / mcp-bridge.mjs / codex-route.mjs
+│  ├─ Start-AgentHubWeb.ps1
+│  ├─ web/{index.html,styles.css,app.js,icon.svg}
+│  └─ icons/                  # 图标源文件、ICO、预览
 └─ tests/                     # 离线单测（node --test tests）
 ```
 
@@ -296,10 +311,28 @@ node src\cli.mjs gateway show
 - **Codex 不动/无输出**：确认进程是否在后台；`bridge_status`/`bridge_wait`；工作区文件；`doctor` 查看 CLI/model；如果看到 `MCP tool call timed out after 3m0s`，那是 MCP 客户端超时，不是执行器失败，继续等待，不要重发。
 - **DSH 报缺凭据/无 adapter**：检查 `dsh.enabled`、DSH 安装、`~/.dsh/profiles/agent-executor/cordis.patch.yml` 与 `~/.dsh/.credentials.yaml` 的 `refs:`；`doctor`。
 - **中转站没有走/模型不对**：`gateway show`；清理 `AGY_LLM_GATEWAY_*` 环境变量；看中转站请求日志；必要时重启 Antigravity。
+- **启动器相关**：见 [launcher/README.md](launcher/README.md)（中转 URL 必须是完整地址、`ELECTRON_RUN_AS_NODE` 闪退、Codex++ 离线时用本地模型目录、MCP 重连/同步/诊断/恢复暂停）。
 
 ---
 
-## 15. 许可
+## 15. Web 启动器（图形化路由与 MCP 管理）
+
+Windows 上可选使用 `bin\AgentHubWeb.cmd` 打开本地启动器（Node 本地服务 + Edge/Chrome 应用窗口），适合不想敲命令的场景：
+
+- **总览**：参考 Codex++ 总览页的三列拓扑（Agent → AgentHub → Provider）+ 状态卡 + 两张控制卡。
+- **Antigravity**：在 `官方账号` / `中转网关` 与具体配置之间切换并启动；切换前会检查当前官方登录态是否已保存，要求完全退出 Antigravity，不会强制结束它。所有配置共用同一份本地对话库，切换不移动对话。
+- **Codex**：在 `官方额度`（`chatgpt/<模型>`）与 `中转`（`<供应商>/<模型>`）之间切换，模型经 Codex++ 网关按前缀路由。应用时只改 `~/.codex/config.toml` 顶层 `model`，并同步 `config.json` 的 `codex.model`，备份到 `backups/codex-route/`。Codex++ 未运行时可用本地模型目录兜底。新会话/AgentHub 委派生效，已打开的 Codex 实例需重启。
+- **MCP / 桥接**：显示 Antigravity 中 `agent-bridge` 的连接状态、5 个工具、插件/目录；显示 Brain 守卫、暂停记录与最近 6 条委派；支持重新连接（`RefreshMcpServers`）、同步插件、运行诊断、恢复暂停。
+- **官方账号 / 中转配置管理**：保存官方账号快照、添加/删除中转、备份对话索引、全量镜像对话、打开 Hub 目录。
+- **安全**：账号快照与中转 Key 存 Windows Credential Manager；`profiles.json` 不含 Key；启动器只监听 `127.0.0.1`；服务不返回密钥。切换器不会自动改你的 live Codex 配置，直到你点「应用 Codex 路由」。
+
+图标：主推「A · 轨道」，备选「发射星标」「发射箭头」，预览与 ICO 在 `launcher/icons/`。详细说明、接口与排障见 [launcher/README.md](launcher/README.md)。
+
+> 启动器是 Windows 专用组件；核心 MCP/CLI 不依赖它。中转站/模型兼容性、Codex++ 连接方式（当前控制假设网关模式）以及官方账号 keyring 行为以实际环境为准。
+
+---
+
+## 16. 许可
 
 MIT（见 [LICENSE](LICENSE)）。第三方工具/模型/技能不包含在本仓库内；使用时请遵守各自条款。
 

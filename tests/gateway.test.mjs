@@ -46,6 +46,7 @@ test('gateway set pins one model, tiers and keeps other settings', () => {
 test('gateway validation + brain pattern matching', () => {
   const { config, dir } = tempConfig();
   assert.throws(() => setGateway(config, { url: 'ftp://x', model: 'm', apiKey: 'k' }), /http/);
+  assert.throws(() => setGateway(config, { url: 'https://', model: 'm', apiKey: 'k' }), /full http/);
   assert.throws(() => setGateway(config, { url: 'https://x', model: '', apiKey: 'k' }), /model/);
   assert.throws(() => setGateway(config, { url: 'https://x', model: 'm', wireProtocol: 'wire', apiKey: 'k' }), /wireProtocol/);
   assert.equal(patternMatches('carbon', 'relay/gemini-4-carbon'), true);

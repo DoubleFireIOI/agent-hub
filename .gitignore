@@ -5,8 +5,7 @@ config.json
 *.credentials.yaml
 auth.json
 profiles.json
-launcher/
-bin/AgentHubLauncher.cmd
+launcher/.web-profile/
 
 # Runtime data / logs / backups
 state/
@@ -37,6 +36,7 @@ integrations/antigravity/hooks.json
 tests/e2e/
 docs/research/
 node_modules/
+.web-profile/
 .DS_Store
 Thumbs.db
 *.bak
