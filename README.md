@@ -326,6 +326,7 @@ Windows 上可选使用 `bin\AgentHubWeb.cmd` 打开本地启动器（Node 本�
 - **Codex**：在 `官方额度`（`chatgpt/<模型>`）与 `中转`（`<供应商>/<模型>`）之间切换，模型经 Codex++ 网关按前缀路由。应用时只改 `~/.codex/config.toml` 顶层 `model`，并同步 `config.json` 的 `codex.model`，备份到 `backups/codex-route/`。Codex++ 未运行时可用本地模型目录兜底。新会话/AgentHub 委派生效，已打开的 Codex 实例需重启。
 - **MCP / 桥接**：显示 Antigravity 中 `agent-bridge` 的连接状态、5 个工具、插件/目录；显示 Brain 守卫（Carbon / NEON）、暂停记录与最近 6 条委派；支持重新连接（`RefreshMcpServers`）、同步插件、运行诊断、恢复暂停。
 - **MCP 一键开关**：`MCP · 桥接` 区右上角开关可停用/恢复整个 AgentHub 插件（MCP + hooks + rules）；关闭时把插件移到 `state/plugin-disabled/` 并调用 `RefreshMcpServers`，有运行中的桥接任务时拒绝关闭；重新打开会移回并重连。登录态、对话、历史运行记录不受影响。
+- **运行中的任务保护**：有 `bridge_delegate` 任务在跑时，重新连接 / 同步插件 / 关闭 MCP 会被拒绝。MCP 重启（外部 `setup`、插件重载等）会中断 in-process Codex；MCP 启动与 Stop hook 会自动把孤立 run 标记为 `failed / interrupted` 并唤醒 Brain 报告，可用 `resume` 续跑。
 - **官方账号 / 中转配置管理**：保存官方账号快照、添加/删除中转、备份对话索引、全量镜像对话、打开 Hub 目录。
 - **安全**：账号快照与中转 Key 存 Windows Credential Manager；`profiles.json` 不含 Key；启动器只监听 `127.0.0.1`；服务不返回密钥。切换器不会自动改你的 live Codex 配置，直到你点「应用 Codex 路由」。
 

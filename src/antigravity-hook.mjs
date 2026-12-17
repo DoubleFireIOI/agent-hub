@@ -337,6 +337,34 @@ function buildStopContinueReason(runs) {
   ].join('\n');
 }
 
+function pidAlive(pid) {
+  const n = Number(pid);
+  if (!Number.isFinite(n) || n <= 0) return false;
+  try { process.kill(n, 0); return true; } catch (err) { return err && err.code === 'EPERM'; }
+}
+
+function markRunOrphaned(config, run, why) {
+  const dir = path.join(config._paths.runs, run.run_id);
+  const file = path.join(dir, 'manifest.json');
+  try {
+    const m = readJson(file, null);
+    if (!m || m.status !== 'running') return m;
+    try { fs.copyFileSync(file, path.join(dir, 'manifest.running-backup.json')); } catch {}
+    const now = nowIso();
+    m.status = 'failed';
+    m.finished_at = now;
+    m.updated_at = now;
+    m.error = `interrupted: ${why}; worker is gone. Resume with bridge_delegate({resume:"${m.run_id}", ...}) if you want to continue.`;
+    m.result = { status: 'failed', kind: 'interrupted', paused: false, summary: '运行被中断（worker 已不在）', error: m.error, pause: null };
+    writeJsonAtomic(file, m);
+    logLine(config, `Stop wait: marked orphaned run ${m.run_id} failed (${why})`);
+    return m;
+  } catch (err) {
+    logLine(config, `Stop wait: could not mark orphaned run ${run.run_id}: ${err.message}`);
+    return null;
+  }
+}
+
 async function waitForBackgroundRuns(config, payload) {
   const sw = stopWaitSettings(config);
   if (!sw.enabled) return null;
@@ -365,12 +393,24 @@ async function waitForBackgroundRuns(config, payload) {
     clearDelegateMarker(config, conversationId);
     return null;
   }
+  const deadInitial = active.filter((r) => r.worker_pid && !pidAlive(Number(r.worker_pid)));
+  for (const r of deadInitial) markRunOrphaned(config, r, `worker pid ${r.worker_pid} is not alive`);
+  active = active.filter((r) => !deadInitial.some((d) => d.run_id === r.run_id));
+  if (!active.length) {
+    const finished = runsSince(config, since);
+    clearDelegateMarker(config, conversationId);
+    logLine(config, `Stop wait done: conversation=${conversationId} runs=${finished.map((r) => `${r.run_id}:${r.status}`).join(',')} -> continue (orphan)`);
+    return { decision: 'continue', reason: buildStopContinueReason(finished) };
+  }
 
   logLine(config, `Stop wait: conversation=${conversationId} active=${active.map((r) => r.run_id).join(',')} max=${sw.maxSeconds}s`);
   const deadline = Date.now() + sw.maxSeconds * 1000;
   while (Date.now() < deadline) {
     await sleep(sw.pollMs);
-    active = runsSince(config, since).filter(isActiveRun);
+    const current = runsSince(config, since);
+    const deadNow = current.filter((r) => isActiveRun(r) && r.worker_pid && !pidAlive(Number(r.worker_pid)));
+    for (const r of deadNow) markRunOrphaned(config, r, `worker pid ${r.worker_pid} is not alive`);
+    active = current.filter(isActiveRun).filter((r) => !deadNow.some((d) => d.run_id === r.run_id));
     if (!active.length) break;
   }
   if (active.length) {

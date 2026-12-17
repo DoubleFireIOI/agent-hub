@@ -39,6 +39,7 @@
 - run 结束（completed / paused / failed）后，Stop hook 返回 `{"decision":"continue","reason":"..."}`，Antigravity 只再调用一次 Brain 来验收/汇报；之后正常停止，不循环。
 - 配置（`config.json`）：`stop_wait.enabled`（默认 `true`）、`stop_wait.max_seconds`（默认 `3600`）、`stop_wait.poll_ms`（默认 `1000`）；Stop hook 超时由 setup 自动设为 `max_seconds + 120` 秒。
 - 禁用、超时（超过 `max_seconds`）、用户取消或 hook 被中断时 fail-open：Brain 正常停止，后台 run 继续；用户之后手动查看/询问即可。等待期间 Antigravity 该轮会保持“运行中”，不要关闭窗口或取消。
+- 若 run 的 `worker_pid` 已不在（worker 崩溃/MCP 重启），Stop hook 会把它标记为 `failed / interrupted` 并立即 `continue` 唤醒 Brain 报告；MCP 启动时也会清理上一进程遗留的 running 记录；可用 `bridge_delegate({resume:"<run_id>", ...})` 续跑。
 - 当前按“会话 + 启动时间窗口”匹配 run；多会话同时委派时可能等待到同一时间窗口内的其他 run，建议同一时间只跑一个长任务。
 
 ### `kb_search`

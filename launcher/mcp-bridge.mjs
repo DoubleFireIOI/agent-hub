@@ -310,6 +310,10 @@ export async function getMcpStatus() {
 }
 
 export async function refreshMcp({ expect = '' } = {}) {
+  const active = readAllRunningRuns();
+  if (active.length) {
+    throw new Error(`有运行中的桥接任务（${active.map((r) => r.run_id).join(', ')}），请等它完成后再重新连接 MCP；重启 MCP 会中断正在运行的 Codex。`);
+  }
   const hub = findHub();
   if (!hub) throw new Error('Antigravity 未运行，无法重新连接 MCP。');
   await callRpc('RefreshMcpServers', {}, hub, 20000);
@@ -454,6 +458,10 @@ function runCli(args, { timeoutMs = 120000, allowNonZero = false } = {}) {
 }
 
 export async function syncPlugin() {
+  const active = readAllRunningRuns();
+  if (active.length) {
+    throw new Error(`有运行中的桥接任务（${active.map((r) => r.run_id).join(', ')}），请等它完成后再同步插件；同步/重载插件会重启 MCP 并中断正在运行的 Codex。`);
+  }
   const res = await runCli(['setup', '--json', '--skip-skills', '--skip-codex-agents', '--skip-dsh'], { timeoutMs: 180000 });
   const setup = res.json || { ok: true, actions: [res.text] };
   let mcp = null;

@@ -361,6 +361,7 @@ export async function delegate(options = {}, ctx = {}) {
   const manifest = {
     run_id: runId,
     status: 'running',
+    worker_pid: process.pid,
     created_at: startedAt,
     updated_at: startedAt,
     executor,

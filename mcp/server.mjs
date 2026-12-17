@@ -1,6 +1,7 @@
 // Agent Bridge MCP server (stdio, newline-delimited JSON-RPC 2.0).
 // Spawned by Antigravity via the agent-bridge plugin's mcp_config.json.
 import readline from 'node:readline';
+import fs from 'node:fs';
 import path from 'node:path';
 import { loadConfig, appendLog, redactSecrets, shortText, nowIso } from '../src/util.mjs';
 import {
@@ -33,6 +34,44 @@ function write(obj) {
     process.stdout.write(`${JSON.stringify(obj)}\n`);
   } catch (err) {
     log(`write failed: ${err.message}`);
+  }
+}
+
+function pidAlive(pid) {
+  const n = Number(pid);
+  if (!Number.isFinite(n) || n <= 0) return false;
+  try { process.kill(n, 0); return true; } catch (err) { return err && err.code === 'EPERM'; }
+}
+
+// Runs are executed in-process by the MCP server. When Antigravity restarts
+// the MCP server (plugin sync, plugin reload, crash), any previous running
+// manifest is orphaned; mark it failed so Stop hooks/runs lists do not wait
+// forever on a worker that no longer exists.
+function reconcileOrphanedRuns() {
+  const runsDir = config._paths.runs;
+  let names = [];
+  try { names = fs.readdirSync(runsDir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name); } catch { return; }
+  for (const name of names) {
+    const file = path.join(runsDir, name, 'manifest.json');
+    let m = null;
+    try { m = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')); } catch { continue; }
+    if (!m || !['running', 'queued'].includes(m.status)) continue;
+    const wp = Number(m.worker_pid) || 0;
+    // Leave runs owned by another live process (e.g. a CLI background worker).
+    if (wp && wp !== process.pid && pidAlive(wp)) continue;
+    try { fs.copyFileSync(file, path.join(runsDir, name, 'manifest.running-backup.json')); } catch {}
+    const now = nowIso();
+    m.status = 'failed';
+    m.finished_at = now;
+    m.updated_at = now;
+    m.error = `interrupted: MCP server restarted at ${now} while this run was executing; the worker (pid ${wp || 'unknown'}) is gone. Resume with bridge_delegate({resume:"${m.run_id}", ...}) if you want to continue.`;
+    m.result = { status: 'failed', kind: 'interrupted', paused: false, summary: '运行被中断（MCP 重启，worker 已不在）', error: m.error, pause: null };
+    try {
+      fs.writeFileSync(file, `${JSON.stringify(m, null, 2)}\n`, 'utf8');
+      log(`reconciled orphaned run ${m.run_id} (worker_pid=${wp || '?'}) -> failed`);
+    } catch (err) {
+      log(`reconcile failed for ${m.run_id}: ${err.message}`);
+    }
   }
 }
 
@@ -292,8 +331,9 @@ function handleMessage(msg) {
   }
 }
 
-log(`MCP server starting (pid=${process.pid}, node=${process.version})`);
-const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity, terminal: false });
+  log(`MCP server starting (pid=${process.pid}, node=${process.version})`);
+  reconcileOrphanedRuns();
+  const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity, terminal: false });
 let buffer = '';
 rl.on('line', (line) => {
   const t = line.trim();

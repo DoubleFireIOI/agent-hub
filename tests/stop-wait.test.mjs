@@ -159,3 +159,26 @@ test('stop_wait.enabled=false writes no marker and never waits', () => {
     fs.rmSync(hub.dir, { recursive: true, force: true });
   }
 });
+
+test('Stop hook marks a dead-worker running run as interrupted and continues', () => {
+  const hub = makeHub();
+  const conv = 'conv-orphan-' + Date.now();
+  try {
+    runHookSync(hub, 'PreToolUse', preToolPayload(conv));
+    const runId = 'run-orphan-' + Date.now();
+    const run = writeRun(hub, runId, { status: 'running', worker_pid: 99999999 });
+    const stop = runHookSync(hub, 'Stop', stopPayload(conv));
+    const parsed = JSON.parse(stop.out);
+    assert.equal(parsed.decision, 'continue');
+    assert.match(parsed.reason, /failed|interrupted|中断/);
+    assert.match(parsed.reason, new RegExp(runId));
+    const after = JSON.parse(fs.readFileSync(path.join(run.runDir, 'manifest.json'), 'utf8'));
+    assert.equal(after.status, 'failed');
+    assert.equal(after.result.kind, 'interrupted');
+    assert.ok(fs.existsSync(path.join(run.runDir, 'manifest.running-backup.json')));
+    const markerDir = path.join(hub.dir, 'state', 'hook-stop-wait');
+    assert.equal(fs.existsSync(markerDir) && fs.readdirSync(markerDir).length > 0, false);
+  } finally {
+    fs.rmSync(hub.dir, { recursive: true, force: true });
+  }
+});

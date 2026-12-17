@@ -89,6 +89,7 @@ Codex 路由控制假设 **Codex++ 运行在网关模式**（Codex 配置指向�
 - 开启：移回 `~/.gemini/config/plugins/agent-bridge`，调用 `RefreshMcpServers` 并等待 MCP 重新就绪。
 - 只影响插件/MCP 功能；登录态、对话、历史 `state/runs` 记录都不动。若 Antigravity 仍缓存旧连接，界面会提示重启 Antigravity 或点「重新连接」。
 - 关闭后「重新连接 / 同步插件 / 运行诊断 / 打开插件目录」会禁用，打开开关后恢复。
+- **有运行中的桥接任务时**，`重新连接` / `同步插件` / `关闭 MCP` 都会拒绝（重启 MCP 会中断正在运行的 Codex）。如果通过外部 `setup` 或 Antigravity 重载插件导致 MCP 重启，运行中的 in-process Codex 会被中断；MCP 启动和 Stop hook 现在会自动把孤立 run 标记为 `failed / interrupted`，Brain 会被唤醒并报告，之后可用 `bridge_delegate({resume:"<run_id>", ...})` 续跑。**不要在任务运行时手动运行 `agent-bridge setup` 或同步插件。**
 
 顶层还有一个 MCP 状态胶囊，点击可跳到该区域。MCP 重启或 Codex++ 开关后，状态会自动恢复。
 
