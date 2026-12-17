@@ -1,11 +1,11 @@
 ---
 name: agent-bridge
-description: "在 Antigravity（Gemini 4 Carbon，Brain）中把执行工作委派给 Codex（默认）或 DeepSeek Harness（DSH）执行器：用 bridge_delegate/bridge_status/bridge_wait 规划、委派、等待与验收，按暂停规则停止/恢复，并用 kb_search/kb_add 读写共享知识。Use before delegating implementation, experiments, or file edits to an executor, or when handling a paused bridge run."
+description: "在 Antigravity（Gemini 4 Carbon / NEON，Brain）中把执行工作委派给 Codex（默认）或 DeepSeek Harness（DSH）执行器：用 bridge_delegate/bridge_status/bridge_wait 规划、委派、等待与验收，按暂停规则停止/恢复，并用 kb_search/kb_add 读写共享知识。Use before delegating implementation, experiments, or file edits to an executor, or when handling a paused bridge run."
 ---
 
 # AgentHub 委派工作流（agent-bridge）
 
-本技能供 **Brain（Antigravity，默认 Gemini 4 Carbon）** 使用。Brain 负责理解需求、查共享知识、定计划、写验收、核对证据并答复；执行器（Codex / DSH）在指定工作区实际读文件、改代码/稿件、运行命令与实验并回报。参数/CLI 以 `docs/tool-surface.md`、`config.json` 和工具说明为准；不要承诺未配置的功能（无流式输出、无自动回退、无自动重试、无自动恢复）。
+本技能供 **Brain（Antigravity，Gemini 4 Carbon / NEON）** 使用。Brain 负责理解需求、查共享知识、定计划、写验收、核对证据并答复；执行器（Codex / DSH）在指定工作区实际读文件、改代码/稿件、运行命令与实验并回报。参数/CLI 以 `docs/tool-surface.md`、`config.json` 和工具说明为准；不要承诺未配置的功能（无流式输出、无自动回退、无自动重试、无自动恢复）。
 
 ## 0. 何时使用
 
@@ -37,7 +37,7 @@ description: "在 Antigravity（Gemini 4 Carbon，Brain）中把执行工作委�
 - **`resume`**：传上一轮 `run_id` 字符串；不能换执行器；上一轮没有 session 时需重新委派。
 - **`permission`**：默认 workspace-write；`danger-full-access` 仅用户明确要求时用。
 
-> **省 Brain 额度（重要）**：Codex 执行时，Brain 每调用一次 `bridge_wait` 或 `bridge_status`，都是一次新的 Carbon 推理（整段上下文重发），会持续消耗 Antigravity 额度。长任务请用 `background:true`，收到 `[AGENT_BRIDGE_STARTED]` 后结束本轮；不要每 2 分钟轮询。**Stop wait 默认开启**：结束本轮后，Stop hook 会在后台 run 结束时等待并自动以 `continue` 唤醒你一次（带结果摘要）；收到自动唤醒后直接验收/汇报，不要重新派发。若 Stop wait 被禁用/超时/用户取消，则按用户询问再查一次。只有用户明确要求“等它跑完/查看结果/看进度”时，才调用 `bridge_wait`（单次最多 120s）；若仍在运行，报告 run_id 并结束本轮。启动器「MCP · 桥接 → 最近委派」也可查看运行状态。
+> **省 Brain 额度（重要）**：Codex 执行时，Brain 每调用一次 `bridge_wait` 或 `bridge_status`，都是一次新的 Brain（Carbon/NEON）推理（整段上下文重发），会持续消耗 Antigravity 额度。长任务请用 `background:true`，收到 `[AGENT_BRIDGE_STARTED]` 后结束本轮；不要每 2 分钟轮询。**Stop wait 默认开启**：结束本轮后，Stop hook 会在后台 run 结束时等待并自动以 `continue` 唤醒你一次（带结果摘要）；收到自动唤醒后直接验收/汇报，不要重新派发。若 Stop wait 被禁用/超时/用户取消，则按用户询问再查一次。只有用户明确要求“等它跑完/查看结果/看进度”时，才调用 `bridge_wait`（单次最多 120s）；若仍在运行，报告 run_id 并结束本轮。启动器「MCP · 桥接 → 最近委派」也可查看运行状态。
 
 ## 3. 标准流程（Plan → Delegate → Verify → Report）
 
@@ -78,7 +78,7 @@ description: "在 Antigravity（Gemini 4 Carbon，Brain）中把执行工作委�
 
 ## 6. 模型守卫与执行器
 
-- 调用桥接工具时，当前模型名必须匹配 `config.brain.model_pattern`（默认 `carbon`）；不匹配会被 `PreToolUse` 拒绝。被拒时请用户切到正确模型再试；普通对话不受影响。
+- 调用桥接工具时，当前模型名必须匹配 `config.brain.model_pattern`（默认 `carbon|neon`）；不匹配会被 `PreToolUse` 拒绝。被拒时请用户切到 Carbon 或 NEON 再试；普通对话不受影响。
 - Codex 默认（GPT-6.3-Astra 等，由 `config.codex` 决定）；DSH 为兼容备选（由 `config.dsh` 决定，默认可能禁用）。模型自动解析/更新规则见 README。
 - 切换模型/执行器必须用户明确同意；记录在计划与交付中。
 

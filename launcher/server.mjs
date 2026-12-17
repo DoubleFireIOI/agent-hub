@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
-import { getMcpStatus, refreshMcp, syncPlugin, resumeBridge, doctorBridge, getPluginDir } from './mcp-bridge.mjs';
+import { getMcpStatus, refreshMcp, syncPlugin, resumeBridge, doctorBridge, getPluginDir, setMcpEnabled } from './mcp-bridge.mjs';
 import { getCodexRouteStatus, applyCodexRoute } from './codex-route.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -227,6 +227,21 @@ async function handleMcpAction(req, res, kind) {
   }
 }
 
+async function handleMcpToggle(req, res) {
+  if (!sameOrigin(req)) return sendJson(res, 403, { ok: false, error: '禁止跨站请求' });
+  let payload;
+  try { payload = await readBody(req); } catch (err) { return sendJson(res, 400, { ok: false, error: err.message }); }
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload) || typeof payload.enabled !== 'boolean') {
+    return sendJson(res, 400, { ok: false, error: '缺少 enabled（true/false）' });
+  }
+  try {
+    const result = await enqueueMcp(() => setMcpEnabled(payload.enabled));
+    sendJson(res, 200, result);
+  } catch (err) {
+    sendJson(res, 500, { ok: false, error: err.message });
+  }
+}
+
 function serveStatic(req, res, pathname) {
   const files = {
     '/': 'index.html',
@@ -285,6 +300,9 @@ function handle(req, res) {
   }
   if (req.method === 'POST' && pathname === '/api/mcp/open') {
     return handleMcpAction(req, res, 'open');
+  }
+  if (req.method === 'POST' && pathname === '/api/mcp/toggle') {
+    return handleMcpToggle(req, res);
   }
   if (req.method === 'POST' && pathname === '/api/action') {
     return handleAction(req, res);

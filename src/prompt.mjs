@@ -31,7 +31,7 @@ export function buildTaskPrompt({
   lines.push('你是负责落地的执行代理（execution agent），不是方向决策者。请严格按照下面的“大脑方案”和“执行指令”实现、验证并交付。');
   lines.push('不要调用 agent-bridge 工具或其他代理工具进行递归委派；如果任务确实需要方向调整或超出授权范围，先完成能做的部分并在最终回复中说明阻塞点。');
   lines.push('');
-  lines.push('## 大脑方案（Gemini 4 Carbon 规划）');
+  lines.push('## 大脑方案（Gemini 4 Carbon / NEON 规划）');
   lines.push(plan && plan.trim() ? plan.trim() : '（未提供单独 plan；请以执行指令为准。）');
   lines.push('');
   lines.push('## 执行指令');

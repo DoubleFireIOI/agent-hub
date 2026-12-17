@@ -42,8 +42,8 @@
     "credential_refs": ["BAILIAN_API_KEY", "CODEXPLUS_GATEWAY_KEY", "DEEPSEEK_API_KEY", "TENCENT_API_KEY"]
   },
   "brain": {
-    "preferred": "Gemini 4 Carbon",
-    "model_pattern": "carbon",
+    "preferred": "Gemini 4 Carbon / NEON",
+    "model_pattern": "carbon|neon",
     "enforce_model": true,
     "enforce_scope": "bridge"
   },

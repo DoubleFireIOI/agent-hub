@@ -370,7 +370,7 @@ function ensureKnowledgeSkeleton(config, { dryRun }) {
       fs.writeFileSync(path.join(k, 'INDEX.md'), [
         '# 共享知识库索引',
         '',
-        '> 由 AgentHub 自动创建的最小索引。Carbon 规划、Codex/DSH 执行前先读这里。',
+      '> 由 AgentHub 自动创建的最小索引。Carbon/NEON 规划、Codex/DSH 执行前先读这里。',
         '',
         '## 主题',
         '',
@@ -386,7 +386,7 @@ function ensureKnowledgeSkeleton(config, { dryRun }) {
       fs.writeFileSync(path.join(config._paths.inbox, 'README.md'), [
         '# 共享收件箱',
         '',
-        '把需要 Carbon / Codex / DSH 共同查看的文件放到这里，或在 bridge_delegate 的 files[] 中直接传入路径。',
+      '把需要 Carbon/NEON / Codex / DSH 共同查看的文件放到这里，或在 bridge_delegate 的 files[] 中直接传入路径。',
         'bridge 会把传入的单个文件复制到对应 run 的 inputs/ 目录，目录则通过 --add-dir 共享访问。',
         '',
       ].join('\n'), 'utf8');
@@ -448,7 +448,7 @@ export function printSetupReport(report) {
   else {
     lines.push('Next steps:');
     lines.push('  1. Restart Antigravity if the plugin does not appear automatically (Settings > Plugins / MCP Servers).');
-    lines.push('  2. Select "Gemini 4 Carbon" as the model in Antigravity.');
+    lines.push('  2. Select "Gemini 4 Carbon" or "NEON" as the model in Antigravity.');
     lines.push(`  3. Run: ${path.join(report.hub_root || '.', 'bin', 'agent-bridge.cmd')} doctor  (or: node ${path.join(report.hub_root || '.', 'src', 'cli.mjs')} doctor)`);
     lines.push('  4. In Antigravity, ask: "用 agent-bridge 把……落地执行".');
   }

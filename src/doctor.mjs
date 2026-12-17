@@ -104,12 +104,12 @@ export async function runDoctor({ config = loadConfig(), json = false, log = () 
         detail: `enabled; url=${gw.url || '(missing)'}; wireProtocol=${gw.wireProtocol || '(missing)'}; defaultModelId=${gw.defaultModelId || '(missing)'}; list=${gw.models.length}; key=${gw.apiKeyPresent ? gw.apiKeyMasked : '(missing)'}`,
         hint: 'fix gateway/models in ~/.gemini/config/config.json or run agent-bridge gateway set',
       });
-      const patternOk = patternMatches(config.brain?.model_pattern || 'carbon', gw.defaultModelId);
+    const patternOk = patternMatches(config.brain?.model_pattern || 'carbon|neon', gw.defaultModelId);
       check(checks, {
         name: 'gateway defaultModel vs brain pattern',
         ok: patternOk,
         critical: false,
-        detail: `${gw.defaultModelId || '(none)'} vs /${config.brain?.model_pattern || 'carbon'}/i`,
+      detail: `${gw.defaultModelId || '(none)'} vs /${config.brain?.model_pattern || 'carbon|neon'}/i`,
         hint: 'update brain.model_pattern in AgentHub config so bridge enforcement accepts the relay model id',
       });
       check(checks, {
@@ -229,8 +229,8 @@ export async function runDoctor({ config = loadConfig(), json = false, log = () 
     name: 'brain model observed',
     ok: true,
     critical: false,
-    detail: brain.last_model ? `${brain.last_model} (last seen ${brain.last_seen})` : 'not observed yet (open Antigravity with Gemini 4 Carbon and send a message)',
-    hint: brain.last_model && !new RegExp(config.brain?.model_pattern || 'carbon', 'i').test(brain.last_model) ? `configured brain is ${config.brain?.preferred}; switch in Antigravity` : '',
+    detail: brain.last_model ? `${brain.last_model} (last seen ${brain.last_seen})` : 'not observed yet (open Antigravity with Gemini 4 Carbon or NEON and send a message)',
+    hint: brain.last_model && !new RegExp(config.brain?.model_pattern || 'carbon|neon', 'i').test(brain.last_model) ? `configured brain is ${config.brain?.preferred}; switch in Antigravity` : '',
   });
 
   const failed = checks.filter((c) => !c.ok);

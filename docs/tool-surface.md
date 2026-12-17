@@ -35,7 +35,7 @@
 
 ### Stop hook 自动唤醒（`stop_wait`）
 
-- Brain 以 `background:true` 结束本轮后，`Stop` hook 会根据 `PreToolUse` 记录的会话标记，在本地等待该会话启动的后台 run（不调用任何模型，不消耗 Carbon 额度）。
+- Brain 以 `background:true` 结束本轮后，`Stop` hook 会根据 `PreToolUse` 记录的会话标记，在本地等待该会话启动的后台 run（不调用任何模型，不消耗大脑额度）。
 - run 结束（completed / paused / failed）后，Stop hook 返回 `{"decision":"continue","reason":"..."}`，Antigravity 只再调用一次 Brain 来验收/汇报；之后正常停止，不循环。
 - 配置（`config.json`）：`stop_wait.enabled`（默认 `true`）、`stop_wait.max_seconds`（默认 `3600`）、`stop_wait.poll_ms`（默认 `1000`）；Stop hook 超时由 setup 自动设为 `max_seconds + 120` 秒。
 - 禁用、超时（超过 `max_seconds`）、用户取消或 hook 被中断时 fail-open：Brain 正常停止，后台 run 继续；用户之后手动查看/询问即可。等待期间 Antigravity 该轮会保持“运行中”，不要关闭窗口或取消。
@@ -82,11 +82,11 @@ agent-bridge gateway clear
   - 在 Antigravity 对话里输入 `/bridge-resume`（默认解除全部暂停）；或 `/bridge-resume codex` / `dsh` / `brain`。
   - 终端：`agent-bridge resume --backend codex|dsh|brain|all`。
 - 续作：恢复后对 Brain 说“继续”，Brain 调用 `bridge_delegate({resume:"<上次 run_id>", instruction:"继续完成…"})`；或终端 `agent-bridge delegate --resume <run_id> --instruction "继续…"`。
-- 大脑（默认 Gemini 4 Carbon）额度/服务出错：Stop hook 写暂停；下一轮 PreInvocation 会直接终止并提示，不会循环。恢复同样用 `/bridge-resume` 或 `agent-bridge resume --backend brain`。
+- 大脑（Gemini 4 Carbon / NEON）额度/服务出错：Stop hook 写暂停；下一轮 PreInvocation 会直接终止并提示，不会循环。恢复同样用 `/bridge-resume` 或 `agent-bridge resume --backend brain`。
 
 ## 模型守卫与中转站
 
-- 默认 `brain.enforce_model=true`、`brain.enforce_scope="bridge"`：只有调用 `bridge_*`/`kb_*` 工具时检查模型名；非匹配模型（例如 Neon）调用 `bridge_delegate` 会被 `PreToolUse` 拒绝，普通对话不受影响。要强制所有对话都匹配，把 `enforce_scope` 设为 `"all"`。
+- 默认 `brain.enforce_model=true`、`brain.enforce_scope="bridge"`：只有调用 `bridge_*`/`kb_*` 工具时检查模型名；Carbon 和 NEON 会话都可以调用 `bridge_delegate`；其他不在 `model_pattern` 内的模型会被 `PreToolUse` 拒绝，普通对话不受影响。要强制所有对话都匹配，把 `enforce_scope` 设为 `"all"`。
 - 中转站/网关模式：`~/.gemini/config/config.json` 的 `gateway` + `models`（`defaultModelId`、`list`、`tiers`）；`gateway set` 会收窄模型列表并把三个 tier 都钉到目标模型，改完**完全重启 Antigravity**。`gateway show` 展示打码后的配置与 `AGY_LLM_GATEWAY_*` 覆盖变量。
 - 中转站模式下 `state/brain.json` 记录的是平台上报的模型 ID；要确认上游真实模型，看中转站请求日志/账单；Antigravity 只能保证它请求了配置的 model ID。
 

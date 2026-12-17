@@ -304,7 +304,7 @@ function cmdGateway(positional, flags) {
       process.stdout.write(`${formatGatewayStatus(summary, config)}\n\n`);
       process.stdout.write('已写入 Antigravity gateway 配置。请完全退出并重启 Antigravity（或新开 agy 会话）。\n');
       if (res.backup) process.stdout.write(`原配置备份：${res.backup}\n`);
-      if (!patternMatches(config.brain?.model_pattern || 'carbon', model)) {
+    if (!patternMatches(config.brain?.model_pattern || 'carbon|neon', model)) {
       process.stdout.write(`注意：brain.model_pattern=${config.brain?.model_pattern} 不匹配 modelId=${model}；若把它作为大脑，请改 ${config._configPath} 的 brain.model_pattern。\n`);
       }
       process.stdout.write('验证：重启后在 Antigravity 选择该模型；查看 state\\brain.json 的 last_model 与中转站请求日志/账单。\n');

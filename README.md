@@ -1,10 +1,10 @@
 # AgentHub
 
-**让 Antigravity（Gemini 4 Carbon）做规划大脑，让 Codex（GPT-6.3-Astra 等）或 DeepSeek Harness（DSH）负责落地执行。**
+**让 Antigravity（Gemini 4 Carbon 或 NEON）做规划大脑，让 Codex（GPT-6.3-Astra 等）或 DeepSeek Harness（DSH）负责落地执行。**
 
 AgentHub 是一个本地、无云端的 MCP 桥接层：
 
-- **Brain（规划/决策）**：Antigravity 中的 Gemini 4 Carbon（或你配置的模型）——理解需求、查知识、定方向、拆分任务、写验收、核对结果。
+- **Brain（规划/决策）**：Antigravity 中的 Gemini 4 Carbon 或 NEON（或你配置的模型）——理解需求、查知识、定方向、拆分任务、写验收、核对结果。
 - **Executor（执行/产出）**：默认 **Codex**；兼容 **DeepSeek Harness（DSH）** 作为可选执行器。
 - **共享**：技能（skills）、知识库（knowledge）、用户文件（workspace / `files[]` / inbox）、运行记录、暂停状态。
 - **不循环报错**：模型额度/限流/认证/模型不可用/凭据缺失时，立即暂停并返回 `[AGENT_BRIDGE_PAUSED]`；不自动重试、不静默切换模型。
@@ -18,7 +18,7 @@ AgentHub 是一个本地、无云端的 MCP 桥接层：
 ## 1. 架构
 
 ```
-Antigravity (Brain: Gemini 4 Carbon)
+Antigravity (Brain: Gemini 4 Carbon / NEON)
    │  MCP tools: bridge_delegate / bridge_status / bridge_wait / kb_search / kb_add
    ▼
 AgentHub bridge (local Node.js, stdio MCP server)
@@ -41,7 +41,7 @@ Antigravity 侧由 `agent-bridge` 插件提供 MCP 配置、生命周期 hooks �
 | 组件 | 是否必需 | 说明 |
 |---|---|---|
 | **Node.js ≥ 20**（推荐 22/24+） | 必需 | 无 npm 依赖；ESM；MCP/CLI/setup 都用 Node |
-| **Antigravity**（App 或 CLI/IDE 扩展） | 使用 Brain 时必需 | 支持插件、hooks、MCP、Gemini 4 Carbon；本仓库的插件集成面向 Antigravity |
+| **Antigravity**（App 或 CLI/IDE 扩展） | 使用 Brain 时必需 | 支持插件、hooks、MCP、Gemini 4 Carbon / NEON；本仓库的插件集成面向 Antigravity |
 | **Codex CLI** | 使用 Codex 执行器时必需 | 能非交互运行 `codex exec`；支持 `--json`、`-m`、`-s` 等 |
 | **DeepSeek Harness（DSH）** | 可选 | 只在启用 `executor:"dsh"` 时需要；需安装 DSH 并配置凭据 |
 | **Codex++ 本地网关** | 可选 | 用于把 `gpt-*` 模型（如 GPT-6.3-Astra）暴露为本地 OpenAI 兼容服务；仅在你使用它时需要，不是通用要求 |
@@ -78,7 +78,7 @@ Windows 也可以直接用 `bin\agent-bridge.cmd`；POSIX 用 `./bin/agent-bridg
 
 ### 首次使用
 
-1. 打开 **Antigravity**，在模型选择器中选择 **Gemini 4 Carbon**（建议 High）。若当前窗口没有出现 `agent-bridge` 工具，重启一次 Antigravity（正常情况新插件会被实时发现）。
+1. 打开 **Antigravity**，在模型选择器中选择 **Gemini 4 Carbon** 或 **NEON**。若当前窗口没有出现 `agent-bridge` 工具，重启一次 Antigravity（正常情况新插件会被实时发现）。
 2. 打开项目工作区（或让 Brain 使用你指定的绝对路径），新建对话。
 3. 说：
 
@@ -158,7 +158,7 @@ Windows 也可以直接用 `bin\agent-bridge.cmd`；POSIX 用 `./bin/agent-bridg
   - `PreInvocation`：大脑暂停时终止；检测到桥接 PAUSED 结果时终止；可选模型校验；
   - `PreToolUse`：模型守卫（调用桥接工具时检查模型）；
   - `Stop`：识别大脑额度/服务错误并暂停，避免循环。
-- **模型守卫**：默认 `brain.enforce_model=true`、`brain.enforce_scope="bridge"`；只有调用 `bridge_*`/`kb_*` 工具时检查当前模型名是否匹配 `brain.model_pattern`（默认 `carbon`）。普通对话可用其他模型。若你的模型 ID 不含 `carbon`（例如中转站自定义 ID），改 `config.brain.model_pattern` 为对应正则；被拒时切换模型即可。
+- **模型守卫**：默认 `brain.enforce_model=true`、`brain.enforce_scope="bridge"`；只有调用 `bridge_*`/`kb_*` 工具时检查当前模型名是否匹配 `brain.model_pattern`（默认 `carbon|neon`，Carbon 与 NEON 都允许）。普通对话可用其他模型。若你的模型 ID 两者都不含（例如中转站自定义 ID），改 `config.brain.model_pattern` 为对应正则；被拒时切换模型即可。
 - 暂停显示：`state/quota.json`；`agent-bridge status` 查看。
 - 恢复：在 Antigravity 输入 `/bridge-resume`（默认清全部，可加 `codex|dsh|brain`），或 `agent-bridge resume --backend ...`；然后用 `bridge_delegate({resume:"<run_id>", ...})` 续作。恢复不会自动重跑。
 
@@ -201,7 +201,7 @@ node src\cli.mjs gateway show
   - running 的 `bridge_status`/`bridge_wait` 带 `progress`（最近命令/消息/事件文件时间）；Codex 会实时写 `codex.stdout.jsonl`。
   - 如果看到 `MCP tool call ... timed out after 3m0s`，说明客户端等待超时，不是执行器失败；把 run_id/状态告诉用户并结束本轮，之后按需再查一次，不要重复启动。
 - **后台运行**：`background:true` 时执行器是 MCP server 的隐藏子进程，没有独立终端窗口；看 `state/runs/<run_id>/`、工作区文件、`bridge_status` 的 `progress`。
-- **省 Brain 额度（重要）**：Codex 执行时，Brain 每次 `bridge_wait`/`bridge_status` 都是一次新的 Carbon 推理（重发整段上下文），反复轮询会让 Antigravity 额度持续下降。预计 >2 分钟或时长不确定的任务请用 `background:true`；收到 `[AGENT_BRIDGE_STARTED]` 后记录 run_id、告知用户并**结束本轮**，不要循环轮询。用户之后要求看结果/进度时再查一次，或从启动器「最近委派」查看。只有用户明确要求“等它完成”时才用 `bridge_wait`；返回仍在运行就报告并结束本轮。纯 Codex 执行任务可以直接用 Codex++/CLI，不必开 Antigravity。
+- **省 Brain 额度（重要）**：Codex 执行时，Brain 每次 `bridge_wait`/`bridge_status` 都是一次新的 Brain（Carbon/NEON）推理（重发整段上下文），反复轮询会让 Antigravity 额度持续下降。预计 >2 分钟或时长不确定的任务请用 `background:true`；收到 `[AGENT_BRIDGE_STARTED]` 后记录 run_id、告知用户并**结束本轮**，不要循环轮询。用户之后要求看结果/进度时再查一次，或从启动器「最近委派」查看。只有用户明确要求“等它完成”时才用 `bridge_wait`；返回仍在运行就报告并结束本轮。纯 Codex 执行任务可以直接用 Codex++/CLI，不必开 Antigravity。
 - **Stop hook 自动唤醒（默认开启）**：结束本轮后，`Stop` hook 在本地等待本会话启动的后台 run（不调用模型、不耗额度）；run 完成/暂停/失败后返回 `{"decision":"continue","reason":"..."}`，Antigravity 只再调用一次 Brain 验收/汇报。配置：`stop_wait.enabled`、`stop_wait.max_seconds`（默认 3600）、`stop_wait.poll_ms`（默认 1000）；setup 自动把 Stop hook 超时设为 `max_seconds + 120` 秒。等待期间该轮显示“运行中”；禁用/超时/取消时 fail-open。按“会话 + 启动时间窗口”匹配 run，多会话并发时建议同一时间只跑一个长任务。
 - **恢复**：`/bridge-resume`（Antigravity）或 `agent-bridge resume --backend ...` 只清暂停；之后 `bridge_delegate({resume:"<run_id>", ...})` 续作。`agent-bridge resume` 不重跑。
 - **超时**：`executor.timeout_seconds` 是执行器超时（默认 3600s）；超时不会自动重试，也不会暂停（报告失败，由用户决定）。
@@ -324,7 +324,8 @@ Windows 上可选使用 `bin\AgentHubWeb.cmd` 打开本地启动器（Node 本�
 - **总览**：参考 Codex++ 总览页的三列拓扑（Agent → AgentHub → Provider）+ 状态卡 + 两张控制卡。
 - **Antigravity**：在 `官方账号` / `中转网关` 与具体配置之间切换并启动；切换前会检查当前官方登录态是否已保存，要求完全退出 Antigravity，不会强制结束它。所有配置共用同一份本地对话库，切换不移动对话。
 - **Codex**：在 `官方额度`（`chatgpt/<模型>`）与 `中转`（`<供应商>/<模型>`）之间切换，模型经 Codex++ 网关按前缀路由。应用时只改 `~/.codex/config.toml` 顶层 `model`，并同步 `config.json` 的 `codex.model`，备份到 `backups/codex-route/`。Codex++ 未运行时可用本地模型目录兜底。新会话/AgentHub 委派生效，已打开的 Codex 实例需重启。
-- **MCP / 桥接**：显示 Antigravity 中 `agent-bridge` 的连接状态、5 个工具、插件/目录；显示 Brain 守卫、暂停记录与最近 6 条委派；支持重新连接（`RefreshMcpServers`）、同步插件、运行诊断、恢复暂停。
+- **MCP / 桥接**：显示 Antigravity 中 `agent-bridge` 的连接状态、5 个工具、插件/目录；显示 Brain 守卫（Carbon / NEON）、暂停记录与最近 6 条委派；支持重新连接（`RefreshMcpServers`）、同步插件、运行诊断、恢复暂停。
+- **MCP 一键开关**：`MCP · 桥接` 区右上角开关可停用/恢复整个 AgentHub 插件（MCP + hooks + rules）；关闭时把插件移到 `state/plugin-disabled/` 并调用 `RefreshMcpServers`，有运行中的桥接任务时拒绝关闭；重新打开会移回并重连。登录态、对话、历史运行记录不受影响。
 - **官方账号 / 中转配置管理**：保存官方账号快照、添加/删除中转、备份对话索引、全量镜像对话、打开 Hub 目录。
 - **安全**：账号快照与中转 Key 存 Windows Credential Manager；`profiles.json` 不含 Key；启动器只监听 `127.0.0.1`；服务不返回密钥。切换器不会自动改你的 live Codex 配置，直到你点「应用 Codex 路由」。
 

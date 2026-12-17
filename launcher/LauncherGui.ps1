@@ -31,7 +31,7 @@ function Get-GuiSelectedProfile {
 
 function Test-GuiBrainPattern {
     param([string]$ModelId)
-    $pat = 'carbon'
+    $pat = 'carbon|neon'
     try {
         $cfg = Read-JsonFile -Path (Join-Path $script:HubRoot 'config.json')
         if ($cfg -and $cfg.brain -and $cfg.brain.model_pattern) { $pat = [string]$cfg.brain.model_pattern }

@@ -72,9 +72,9 @@ function transcriptModel(steps) {
   return null;
 }
 
-function isCarbon(model, pattern) {
+function isBrainModel(model, pattern) {
   if (!model) return false;
-  try { return new RegExp(pattern || 'carbon', 'i').test(String(model)); } catch { return /carbon/i.test(String(model)); }
+  try { return new RegExp(pattern || 'carbon|neon', 'i').test(String(model)); } catch { return /carbon|neon/i.test(String(model)); }
 }
 
 function isResumeCommand(text) {
@@ -139,7 +139,7 @@ function handleSessionStart(config, payload) {
       ? `当前暂停：${pauses.map((p) => `${p.backend}${p.model && p.model !== '*' ? `/${p.model}` : ''}(${p.kind || p.reason})`).join('；')}。恢复：在对话中输入 /bridge-resume（或运行 agent-bridge resume --backend ...）。`
       : '当前无暂停。';
     const msg = [
-      'AgentHub（Agent Bridge）已启用：你是规划大脑（默认 Gemini 4 Carbon），需要落地执行时使用 agent-bridge MCP 工具。',
+      'AgentHub（Agent Bridge）已启用：你是规划大脑（Gemini 4 Carbon / NEON），需要落地执行时使用 agent-bridge MCP 工具。',
       `共享根目录：${config._paths.hub}；知识库：${config._paths.knowledge}\\INDEX.md；共享技能：${config._paths.skills}。`,
       '规则：先规划再委派（bridge_delegate）；收到 [AGENT_BRIDGE_PAUSED] 立即停止，不重试、不切换模型；用户恢复后再用 resume:<run_id> 续作。',
       pauseText,
@@ -228,8 +228,8 @@ function handlePreInvocation(config, payload) {
   }
 
   // Optional strict model guard (disabled by default to avoid breaking other conversations).
-  if (enforce && model && !isCarbon(model, brain.model_pattern)) {
-    const msg = `当前模型为 ${model}，不是 AgentHub 要求的规划大脑 ${brain.preferred || 'Gemini 4 Carbon'}。请切换到 Gemini 4 Carbon 后重试；本轮不执行。`;
+  if (enforce && model && !isBrainModel(model, brain.model_pattern)) {
+    const msg = `当前模型为 ${model}，不是 AgentHub 允许的规划大脑（${brain.preferred || 'Gemini 4 Carbon / NEON'}）。请切换到 Gemini 4 Carbon 或 NEON 后重试；本轮不执行。`;
     logLine(config, `PreInvocation terminate: wrong brain model ${model}`);
     out({ injectSteps: [{ errorMessage: { userMessage: msg } }], terminationBehavior: 'terminate' });
     return;
@@ -462,9 +462,9 @@ function handlePreToolUse(config, payload) {
       const steps = parseSteps(payload.transcriptPath);
       let model = payloadModel || null;
       if (!model) model = transcriptModel(steps);
-      if (model && !isCarbon(model, config.brain.model_pattern)) {
+    if (model && !isBrainModel(model, config.brain.model_pattern)) {
         logLine(config, `PreToolUse ${bridgeLabel} model=${model} -> deny (model guard)`);
-        out({ decision: 'deny', reason: `当前模型 ${model} 不是 Gemini 4 Carbon；请切换后重试。` });
+      out({ decision: 'deny', reason: `当前模型 ${model} 不是允许的大脑模型（Gemini 4 Carbon / NEON）；请切换后重试。` });
         return;
       }
     }

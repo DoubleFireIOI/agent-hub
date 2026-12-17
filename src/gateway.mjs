@@ -30,7 +30,7 @@ export function gatewayEnvOverrides(env = process.env) {
 }
 
 export function patternMatches(pattern, model) {
-  try { return new RegExp(pattern || 'carbon', 'i').test(String(model || '')); } catch { return /carbon/i.test(String(model || '')); }
+  try { return new RegExp(pattern || 'carbon|neon', 'i').test(String(model || '')); } catch { return /carbon|neon/i.test(String(model || '')); }
 }
 
 export function summarizeGateway(config, env = process.env) {

@@ -50,6 +50,7 @@ test('gateway validation + brain pattern matching', () => {
   assert.throws(() => setGateway(config, { url: 'https://x', model: '', apiKey: 'k' }), /model/);
   assert.throws(() => setGateway(config, { url: 'https://x', model: 'm', wireProtocol: 'wire', apiKey: 'k' }), /wireProtocol/);
   assert.equal(patternMatches('carbon', 'relay/gemini-4-carbon'), true);
+  assert.equal(patternMatches('carbon|neon', 'gemini-4-neon-high'), true);
   assert.equal(patternMatches('carbon', 'gpt-6.3-astra'), false);
   fs.rmSync(dir, { recursive: true, force: true });
 });

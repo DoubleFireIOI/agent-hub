@@ -96,7 +96,7 @@
   }
 
   function patternMatches(modelId, pattern) {
-    try { return new RegExp(pattern || 'carbon', 'i').test(String(modelId || '')); }
+    try { return new RegExp(pattern || 'carbon|neon', 'i').test(String(modelId || '')); }
     catch { return true; }
   }
 
@@ -154,6 +154,20 @@
     if (!res.ok) throw new Error((data && data.error) || `MCP 操作失败（HTTP ${res.status}）`);
     if (!data) throw new Error('MCP 服务返回无效');
     if (data.ok === false && !data.doctor) throw new Error(data.error || 'MCP 操作失败');
+    return data;
+  }
+
+  async function apiMcpToggle(enabled) {
+    const res = await fetch('/api/mcp/toggle', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled: Boolean(enabled) }),
+    });
+    let data = null;
+    try { data = await res.json(); } catch {}
+    if (!res.ok || !data || data.ok === false) {
+      throw new Error((data && data.error) || `切换 MCP 失败（HTTP ${res.status}）`);
+    }
     return data;
   }
 
@@ -401,6 +415,12 @@
       case 'connecting':
         return { label: '连接中', pill: 'warn', dot: 'warn', detail: 'Antigravity 正在启动或连接 agent-bridge MCP，请稍候刷新。' };
       case 'disabled':
+        if (m.plugin && m.plugin.disabled) {
+          if (mc.state === 'ready') {
+            return { label: '已关闭（旧连接）', pill: 'warn', dot: 'warn', detail: '插件已停用，但 Antigravity 仍加载着旧 MCP 连接；请重启 Antigravity，或稍后点「重新连接」使其彻底卸载。' };
+          }
+          return { label: '已关闭', pill: '', dot: 'off', detail: 'AgentHub MCP 功能已关闭（插件、hooks、rules 已移走）；打开上方开关即可恢复。' };
+        }
         return { label: '已禁用', pill: 'warn', dot: 'warn', detail: 'agent-bridge 插件在 Antigravity 中处于禁用状态，请在插件设置中启用后重新连接。' };
       case 'offline':
         return { label: 'Antigravity 未运行', pill: '', dot: 'off', detail: 'Antigravity 未运行，无法查询实时 MCP 连接；启动后可点「重新连接」查看。' };
@@ -431,7 +451,10 @@
       else { label = 'MCP 读取中'; }
     } else {
       const st = state.mcp.mcp && state.mcp.mcp.state;
-      if (st === 'ready') { cls = 'ok'; label = 'MCP 已连接'; }
+      const off = Boolean(state.mcp.plugin && state.mcp.plugin.disabled);
+      if (off && st === 'ready') { cls = 'warn'; label = 'MCP 已关闭（旧连接）'; }
+      else if (off) { cls = ''; label = 'MCP 已关闭'; }
+      else if (st === 'ready') { cls = 'ok'; label = 'MCP 已连接'; }
       else if (st === 'error' || st === 'not_installed') { cls = 'err'; label = st === 'not_installed' ? 'MCP 未安装' : 'MCP 异常'; }
       else if (st === 'offline') { cls = ''; label = 'MCP 离线'; }
       else { cls = 'warn'; label = 'MCP 未连接'; }
@@ -445,6 +468,7 @@
     const busy = state.mcpBusy;
     const m = state.mcp;
     const installed = Boolean(m && m.plugin && m.plugin.installed);
+    const disabled = Boolean(m && m.plugin && m.plugin.disabled);
     const paused = m && m.bridge ? Number(m.bridge.pausedCount || 0) : 0;
     const set = (id, disabled, title = '') => {
       const el = $(id);
@@ -452,11 +476,12 @@
       el.disabled = disabled;
       el.title = title || '';
     };
-    set('#mcpRefreshBtn', busy, busy ? '正在处理 MCP 操作' : '');
-    set('#mcpSyncBtn', busy, busy ? '正在处理 MCP 操作' : '');
-    set('#mcpDoctorBtn', busy, busy ? '正在处理 MCP 操作' : '');
-    set('#mcpOpenBtn', busy || !installed, !installed ? '插件尚未安装' : '');
-    set('#resumeBridgeBtn', busy || paused === 0, paused ? '' : '当前没有暂停记录');
+    set('#mcpPowerToggle', busy || !m, busy ? '正在处理 MCP 操作' : '');
+    set('#mcpRefreshBtn', busy || disabled, disabled ? 'MCP 已关闭' : (busy ? '正在处理 MCP 操作' : ''));
+    set('#mcpSyncBtn', busy || disabled, disabled ? 'MCP 已关闭' : (busy ? '正在处理 MCP 操作' : ''));
+    set('#mcpDoctorBtn', busy || disabled, disabled ? 'MCP 已关闭' : (busy ? '正在处理 MCP 操作' : ''));
+    set('#mcpOpenBtn', busy || !installed, !installed ? (disabled ? 'MCP 已关闭' : '插件尚未安装') : '');
+    set('#resumeBridgeBtn', busy || paused === 0 || disabled, paused ? '' : '当前没有暂停记录');
   }
 
   function renderMcp() {
@@ -475,6 +500,8 @@
     const bridgeChips = $('#bridgeChips');
     const bridgePaused = $('#bridgePaused');
     const resumeBtn = $('#resumeBridgeBtn');
+    const powerToggle = $('#mcpPowerToggle');
+    const powerText = $('#mcpPowerText');
     const runsPill = $('#runsPill');
     const runsEl = $('#mcpRuns');
     if (!pill || !statusText || !toolsEl || !detailEl || !pluginRow || !sub || !bridgePill || !bridgeModel || !bridgeSeen || !bridgeChips || !bridgePaused || !resumeBtn || !runsPill || !runsEl) return;
@@ -497,6 +524,8 @@
       bridgeChips.innerHTML = '';
       bridgePaused.innerHTML = '';
       resumeBtn.classList.add('hidden');
+      if (powerToggle) { powerToggle.checked = false; powerToggle.disabled = true; }
+      if (powerText) powerText.textContent = 'MCP 读取中';
       runsPill.textContent = '—';
       runsEl.innerHTML = '<div class="mcp-empty">正在读取桥接记录…</div>';
       updateMcpControls();
@@ -505,7 +534,12 @@
 
     const mc = m.mcp || {};
     const info = mcpInfo(m);
-    const tools = Array.isArray(mc.tools) && mc.tools.length ? mc.tools : (m.expectedTools || []);
+    const p = m.plugin || {};
+    const pluginDisabled = Boolean(p.disabled);
+    const installed = Boolean(p.installed);
+    if (powerToggle) { powerToggle.checked = installed; powerToggle.disabled = state.mcpBusy; }
+    if (powerText) powerText.textContent = state.mcpBusy ? 'MCP 处理中…' : (installed ? 'MCP 已开启' : (pluginDisabled ? 'MCP 已关闭' : 'MCP 未安装'));
+    const tools = installed ? (Array.isArray(mc.tools) && mc.tools.length ? mc.tools : (m.expectedTools || [])) : [];
     const connected = mc.state === 'ready';
     pill.className = `pill${info.pill ? ' ' + info.pill : ''}`;
     pill.textContent = info.label;
@@ -514,12 +548,14 @@
     detailEl.className = `mcp-detail${mc.state === 'error' || mc.state === 'not_installed' ? ' error' : ''}`;
     detailEl.textContent = info.detail;
     sub.textContent = `${mc.serverName || 'agent-bridge'}${tools.length ? ` · ${tools.length} 个工具` : ''}`;
-    toolsEl.innerHTML = tools.length
+    toolsEl.innerHTML = !installed
+      ? `<span class="mcp-empty" style="padding:0">${pluginDisabled ? 'MCP 已关闭，工具不可用' : '插件未安装'}</span>`
+      : tools.length
       ? tools.map((t) => `<span class="tool-chip${connected ? '' : ' off'}">${escapeHtml(t)}</span>`).join('')
       : '<span class="mcp-empty" style="padding:0">尚未报告工具</span>';
-    const p = m.plugin || {};
     const pluginChips = [];
     if (p.installed) pluginChips.push(`<span class="plugin-chip ok">插件 v${escapeHtml(p.version || '?')}</span>`);
+    else if (p.disabled) pluginChips.push('<span class="plugin-chip warn">插件已停用</span>');
     else pluginChips.push('<span class="plugin-chip warn">插件未安装</span>');
     if (p.hooks) pluginChips.push('<span class="plugin-chip ok">hooks 已配置</span>');
     if (p.rules) pluginChips.push('<span class="plugin-chip ok">rules 已配置</span>');
@@ -541,7 +577,7 @@
       ? `最近事件 ${brain.lastEvent || '—'} · ${timeAgo(brain.lastSeen)}`
       : '还没有 hook 观测记录';
     const chips = [];
-    chips.push(`<span class="meta-chip ${brain.lastModel && brain.guardMatch === false ? 'warn' : 'ok'}">守卫 ${escapeHtml(guard.modelPattern || 'carbon')}${guard.enforceModel ? ' · 强制' : ''}${brain.lastModel && brain.guardMatch === false ? ' · 不匹配' : ''}</span>`);
+    chips.push(`<span class="meta-chip ${brain.lastModel && brain.guardMatch === false ? 'warn' : 'ok'}">守卫 ${escapeHtml(guard.modelPattern || 'carbon|neon')}${guard.enforceModel ? ' · 强制' : ''}${brain.lastModel && brain.guardMatch === false ? ' · 不匹配' : ''}</span>`);
     if (executor.default) {
       const chain = Array.isArray(executor.fallbackOrder) && executor.fallbackOrder.length ? ` → ${executor.fallbackOrder.join(' → ')}` : '';
       chips.push(`<span class="meta-chip">执行 ${escapeHtml(executor.default)}${escapeHtml(chain)}</span>`);
@@ -1295,6 +1331,7 @@
         <li><span class="help-num">5</span><span>想回官方但保留当前登录，点「回官方（保留登录）」；它只关闭网关。</span></li>
         <li><span class="help-num">6</span><span>「总览」里可以直接切 Antigravity（官方账号 / 中转网关）和 Codex（官方额度 / 中转）。Codex 路由会改 Codex 配置里的 model，经 Codex++ 网关按 <span class="help-code">供应商/模型</span> 前缀路由。</span></li>
         <li><span class="help-num">7</span><span>长任务让 Brain 用 <span class="help-code">background:true</span>；收到 <span class="help-code">[AGENT_BRIDGE_STARTED]</span> 后结束本轮，不要循环调用 <span class="help-code">bridge_wait</span>（每次轮询都会重新消耗 Carbon 额度）。Stop hook 默认会在后台 run 完成后自动唤醒 Brain 一次，期间该轮会显示“运行中”。</span></li>
+        <li><span class="help-num">8</span><span>「MCP · 桥接」右上角的开关可一键关闭/开启 AgentHub MCP 功能；关闭会停用插件（MCP + hooks + rules），有运行中任务时会拒绝操作。</span></li>
       </ol>
       <div class="help-section-title">常见问题</div>
       <ul class="help-list">
@@ -1304,7 +1341,8 @@
         <li><b>官方账号被清空：</b>快照仍在凭据管理器里，选中保存过的官方配置重新切换即可；不要点「添加新官方账号」除非确实要登录另一个。</li>
         <li><b>对话同步：</b>所有配置共用 <span class="help-code">~/.gemini/antigravity</span> 的同一份本地对话库；切换只换登录态与网关，不移动对话。</li>
         <li><b>Codex 路由：</b>需要 Codex++ 网关运行中才能获取供应商/模型列表；应用后新开的 Codex 会话和 AgentHub 委派生效，已打开的 Codex 实例可能需要重启。若 Codex++ 后续重写了 Codex 配置，重新点一次「应用 Codex 路由」即可。</li>
-        <li><b>Codex 跑着反重力还掉额度：</b>Brain 每次 <span class="help-code">bridge_wait</span> / <span class="help-code">bridge_status</span> 都是一次新的 Carbon 推理（重发整段上下文）。长任务用 <span class="help-code">background:true</span>，收到 STARTED 后结束本轮、不要轮询；Stop hook 默认会在后台完成后自动唤醒一次（<span class="help-code">stop_wait</span>，可在 config.json 关闭或调 max_seconds）。纯执行任务可以直接开 Codex++/CLI，不必开反重力。</li>
+        <li><b>Codex 跑着反重力还掉额度：</b>Brain 每次 <span class="help-code">bridge_wait</span> / <span class="help-code">bridge_status</span> 都是一次新的 Brain 推理（重发整段上下文）。长任务用 <span class="help-code">background:true</span>，收到 STARTED 后结束本轮、不要轮询；Stop hook 默认会在后台完成后自动唤醒一次（<span class="help-code">stop_wait</span>，可在 config.json 关闭或调 max_seconds）。纯执行任务可以直接开 Codex++/CLI，不必开反重力。</li>
+        <li><b>大脑模型：</b>Carbon 和 NEON 都可以做 Brain；守卫允许 <span class="help-code">carbon|neon</span>（在 config.json 的 <span class="help-code">brain.model_pattern</span> 调整）。</li>
       </ul>
       <div class="modal-note info">详细文档：<span class="help-code">AgentHub\\launcher\\README.md</span></div>`;
     showModal({
@@ -1666,6 +1704,41 @@
     if (res && res.ok) toast('已打开 Agent Bridge 插件目录。', 'info', 2200);
   }
 
+  async function handleMcpPowerToggle(event) {
+    const toggle = event.target;
+    if (state.mcpBusy) { toggle.checked = !toggle.checked; return; }
+    const want = Boolean(toggle.checked);
+    state.mcpBusy = true;
+    renderMcp();
+    renderMcpQuick();
+    updateMcpControls();
+    try {
+      const res = await apiMcpToggle(want);
+      if (res.mcp) state.mcp = res.mcp;
+      else await loadMcpState({ silent: true });
+      state.mcpError = null;
+      renderMcp();
+      if (res.refreshError) {
+        toast(`已${want ? '开启' : '关闭'} MCP，但 Antigravity 重连失败：${res.refreshError}`, 'warn', 5000);
+      } else {
+        toast(want ? 'AgentHub MCP 已开启。' : 'AgentHub MCP 已关闭。', 'success');
+      }
+      if (res.needsRestart) {
+        toast('插件已停用，但 Antigravity 仍加载旧 MCP；请重启 Antigravity 后生效。', 'warn', 6000);
+      }
+    } catch (err) {
+      toggle.checked = !want;
+      state.mcpError = err.message;
+      renderMcp();
+      toast(`切换 MCP 失败：${err.message}`, 'error', 5000);
+    } finally {
+      state.mcpBusy = false;
+      renderMcp();
+      updateMcpControls();
+      if (state.data) renderRouteOverview();
+    }
+  }
+
   /* ---------------- Codex route actions ---------------- */
 
   async function handleCodexApply() {
@@ -1776,6 +1849,7 @@
       if (section) section.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
     $('#mcpRefreshBtn').addEventListener('click', handleMcpRefresh);
+    $('#mcpPowerToggle').addEventListener('change', handleMcpPowerToggle);
     $('#mcpSyncBtn').addEventListener('click', handleMcpSync);
     $('#mcpDoctorBtn').addEventListener('click', handleMcpDoctor);
     $('#mcpOpenBtn').addEventListener('click', handleMcpOpen);

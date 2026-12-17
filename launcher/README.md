@@ -83,11 +83,18 @@ Codex 路由控制假设 **Codex++ 运行在网关模式**（Codex 配置指向�
 - **最近委派**：读取 `state/runs` 中最近 6 条 `bridge_delegate` 运行记录；
 - 操作：`重新连接`（`RefreshMcpServers`，不重启 Antigravity）、`同步插件`（原地同步 `agent-bridge` 插件并重连；旧插件先备份）、`运行诊断`（`doctor --json`）、`恢复暂停`（`resume --backend all`，只清暂停不重跑）、`打开插件目录`。
 
+**MCP 功能开关（一键关闭/开启）**：`MCP · 桥接` 区右上角的开关会停用/恢复整个 AgentHub 插件（MCP server + hooks + rules）：
+
+- 关闭：把 `~/.gemini/config/plugins/agent-bridge` 移到 `state/plugin-disabled/agent-bridge`，再调用 `RefreshMcpServers` 让 Antigravity 卸载；有运行中的桥接任务时会拒绝关闭（避免中断 Codex）。
+- 开启：移回 `~/.gemini/config/plugins/agent-bridge`，调用 `RefreshMcpServers` 并等待 MCP 重新就绪。
+- 只影响插件/MCP 功能；登录态、对话、历史 `state/runs` 记录都不动。若 Antigravity 仍缓存旧连接，界面会提示重启 Antigravity 或点「重新连接」。
+- 关闭后「重新连接 / 同步插件 / 运行诊断 / 打开插件目录」会禁用，打开开关后恢复。
+
 顶层还有一个 MCP 状态胶囊，点击可跳到该区域。MCP 重启或 Codex++ 开关后，状态会自动恢复。
 
 ### 省 Brain 额度：长任务用后台、不轮询
 
-**为什么 Codex 在跑，反重力额度还在掉？** 因为反重力是 Brain：每次 `bridge_wait` / `bridge_status` 都是一次新的 Carbon 推理（整段上下文重发）。`bridge_wait` 单次最多等 120s，若 Brain 循环等待，一个 20–30 分钟的 Codex 任务会额外产生 10 多次 Carbon 调用，额度持续下降；这不是 Codex 消耗了反重力的额度。
+**为什么 Codex 在跑，反重力额度还在掉？** 因为反重力是 Brain：每次 `bridge_wait` / `bridge_status` 都是一次新的 Brain（Carbon/NEON）推理（整段上下文重发）。`bridge_wait` 单次最多等 120s，若 Brain 循环等待，一个 20–30 分钟的 Codex 任务会额外产生 10 多次 Brain 调用，额度持续下降；这不是 Codex 消耗了反重力的额度。
 
 规则、技能与工具说明已约定：
 
@@ -123,6 +130,7 @@ POST /api/mcp/sync
 POST /api/mcp/doctor
 POST /api/mcp/resume
 POST /api/mcp/open
+POST /api/mcp/toggle           # {enabled: true|false}
 POST /api/shutdown
 ```
 

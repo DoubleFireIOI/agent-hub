@@ -16,6 +16,7 @@ const DAEMON_DIR = path.join(AGY_ROOT, 'daemon');
 const PLUGIN_DIR = path.join(HOME, '.gemini', 'config', 'plugins', 'agent-bridge');
 const STATE_DIR = path.join(HUB_ROOT, 'state');
 const RUNS_DIR = path.join(STATE_DIR, 'runs');
+const PLUGIN_DISABLED_DIR = path.join(STATE_DIR, 'plugin-disabled', 'agent-bridge');
 const CLI_PATH = path.join(HUB_ROOT, 'src', 'cli.mjs');
 const EXPECTED_TOOLS = ['bridge_delegate', 'bridge_status', 'bridge_wait', 'kb_search', 'kb_add'];
 
@@ -93,6 +94,9 @@ function normalizeStatus(raw) {
 
 function readPluginDisk() {
   const pluginJson = readJson(path.join(PLUGIN_DIR, 'plugin.json'), null);
+  const disabledJson = !pluginJson ? readJson(path.join(PLUGIN_DISABLED_DIR, 'plugin.json'), null) : null;
+  const installed = Boolean(pluginJson);
+  const disabled = !installed && Boolean(disabledJson);
   const mcpConfig = readJson(path.join(PLUGIN_DIR, 'mcp_config.json'), null);
   let hooks = false;
   try { hooks = fs.statSync(path.join(PLUGIN_DIR, 'hooks.json')).size > 0; } catch {}
@@ -100,12 +104,15 @@ function readPluginDisk() {
   try { rules = fs.statSync(path.join(PLUGIN_DIR, 'rules', 'AGENTS.md')).size > 0; } catch {}
   const bins = mcpConfig && mcpConfig.mcpServers ? Object.values(mcpConfig.mcpServers) : [];
   const command = bins[0] && Array.isArray(bins[0].args) && bins[0].args[0] ? bins[0].args[0] : '';
+  const manifest = pluginJson || disabledJson;
   return {
-    installed: Boolean(pluginJson),
-    enabled: Boolean(pluginJson),
-    version: pluginJson && pluginJson.version ? String(pluginJson.version) : '',
-    displayName: pluginJson && pluginJson.displayName ? String(pluginJson.displayName) : 'Agent Bridge',
-    path: PLUGIN_DIR,
+    installed,
+    enabled: installed,
+    disabled,
+    version: manifest && manifest.version ? String(manifest.version) : '',
+    displayName: manifest && manifest.displayName ? String(manifest.displayName) : 'Agent Bridge',
+    path: installed || disabled ? (installed ? PLUGIN_DIR : PLUGIN_DISABLED_DIR) : PLUGIN_DIR,
+    disabledPath: PLUGIN_DISABLED_DIR,
     mcpConfigPath: path.join(PLUGIN_DIR, 'mcp_config.json'),
     mcpConfigExists: Boolean(mcpConfig),
     hooks,
@@ -174,7 +181,7 @@ function readBridgeState() {
     source: String((entry && entry.source) || ''),
   }));
   const guard = config.brain || {};
-  const pattern = String(guard.model_pattern || 'carbon');
+  const pattern = String(guard.model_pattern || 'carbon|neon');
   const lastModel = String(brain.last_model || '');
   let guardMatch = true;
   try { guardMatch = new RegExp(pattern, 'i').test(lastModel || pattern); } catch {}
@@ -220,7 +227,7 @@ async function readLiveMcp(plugin) {
     return {
       antigravity: { running: false, hubFound: false, hubPid: null },
       mcp: {
-        state: plugin.installed ? 'offline' : 'not_installed',
+        state: plugin.installed ? 'offline' : (plugin.disabled ? 'disabled' : 'not_installed'),
         rawStatus: '',
         serverName: 'agent-bridge_agent-bridge',
         error: '',
@@ -268,7 +275,10 @@ async function readLiveMcp(plugin) {
   } else {
     state = 'error';
   }
-  if (!plugin.installed) state = 'not_installed';
+  if (!plugin.installed) {
+    if (plugin.disabled && !['ready', 'error', 'connecting'].includes(state)) state = 'disabled';
+    else if (!plugin.disabled) state = 'not_installed';
+  }
   return {
     antigravity: { running: true, hubFound: true, hubPid: hub.pid || null },
     mcp: {
@@ -299,7 +309,7 @@ export async function getMcpStatus() {
   };
 }
 
-export async function refreshMcp() {
+export async function refreshMcp({ expect = '' } = {}) {
   const hub = findHub();
   if (!hub) throw new Error('Antigravity 未运行，无法重新连接 MCP。');
   await callRpc('RefreshMcpServers', {}, hub, 20000);
@@ -307,9 +317,91 @@ export async function refreshMcp() {
   for (let i = 0; i < 12; i++) {
     await sleep(500);
     result = await getMcpStatus();
-    if (result.mcp.state === 'ready' || result.mcp.state === 'error') break;
+    const st = result.mcp.state;
+    if (expect === 'disabled') {
+      if (['disabled', 'not_loaded', 'not_found', 'not_installed'].includes(st)) break;
+    } else if (expect === 'ready') {
+      if (st === 'ready' || st === 'error') break;
+    } else if (['ready', 'error', 'disabled', 'not_loaded', 'not_found', 'not_installed'].includes(st)) {
+      break;
+    }
   }
   return result || await getMcpStatus();
+}
+
+function readAllRunningRuns() {
+  let names = [];
+  try { names = fs.readdirSync(RUNS_DIR, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name); } catch { return []; }
+  const running = [];
+  for (const name of names) {
+    const m = readJson(path.join(RUNS_DIR, name, 'manifest.json'), null);
+    if (m && (m.status === 'running' || m.status === 'queued')) {
+      running.push({ run_id: String(m.run_id || name), status: String(m.status), model: String(m.model || '') });
+    }
+  }
+  return running;
+}
+
+function moveDir(from, to) {
+  fs.mkdirSync(path.dirname(to), { recursive: true });
+  try {
+    fs.renameSync(from, to);
+  } catch (err) {
+    if (err && err.code === 'EXDEV') {
+      fs.cpSync(from, to, { recursive: true, force: true });
+      fs.rmSync(from, { recursive: true, force: true });
+      return;
+    }
+    throw err;
+  }
+}
+
+export async function setMcpEnabled(enabled) {
+  const want = Boolean(enabled);
+  const current = readPluginDisk();
+  let changed = false;
+  if (want) {
+    if (!current.installed) {
+      if (!fs.existsSync(path.join(PLUGIN_DISABLED_DIR, 'plugin.json'))) {
+        throw new Error('找不到已停用的 AgentBridge 插件备份；请先点「同步插件」重新安装。');
+      }
+      if (fs.existsSync(PLUGIN_DIR)) {
+        throw new Error('插件目录已存在但缺少 plugin.json，请先检查 ~/.gemini/config/plugins/agent-bridge。');
+      }
+      try {
+        moveDir(PLUGIN_DISABLED_DIR, PLUGIN_DIR);
+        changed = true;
+      } catch (err) {
+        throw new Error(`恢复 AgentBridge 插件失败：${err.message}`);
+      }
+    }
+  } else {
+    if (!current.installed) {
+      if (!current.disabled) throw new Error('AgentBridge 插件未安装，无需关闭。');
+    } else {
+      const active = readAllRunningRuns();
+      if (active.length) {
+        throw new Error(`还有运行中的任务（${active.map((r) => r.run_id).join(', ')}），请等它们完成后再关闭 MCP。`);
+      }
+      try {
+        if (fs.existsSync(PLUGIN_DISABLED_DIR)) fs.rmSync(PLUGIN_DISABLED_DIR, { recursive: true, force: true });
+        moveDir(PLUGIN_DIR, PLUGIN_DISABLED_DIR);
+        changed = true;
+      } catch (err) {
+        throw new Error(`停用 AgentBridge 插件失败（可能被 Antigravity 占用）：${err.message}`);
+      }
+    }
+  }
+  let refreshError = '';
+  let status = null;
+  try {
+    status = await refreshMcp({ expect: want ? 'ready' : 'disabled' });
+  } catch (err) {
+    refreshError = err.message || String(err);
+    status = await getMcpStatus();
+  }
+  const stale = !want && status && status.mcp && status.mcp.state === 'ready' && status.plugin && status.plugin.disabled;
+  return { ok: true, enabled: want, changed, mcp: status, refreshError, needsRestart: Boolean(stale) };
 }
 
 function runCli(args, { timeoutMs = 120000, allowNonZero = false } = {}) {

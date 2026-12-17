@@ -146,7 +146,7 @@ async function callTool(rawName, args) {
         return textResult(formatResult(result));
       }
       // Start detached in-process, then wait at most 120s. If still running,
-      // return STARTED so Carbon can report the run and end its turn; the run
+    // return STARTED so the brain (Carbon/NEON) can report the run and end its turn; the run
       // continues in the server. Do not encourage polling: each poll is a new
       // brain model turn and burns Antigravity quota.
       const started = await delegate({ ...a, background: true }, { config, log });
@@ -244,7 +244,7 @@ function handleMessage(msg) {
         protocolVersion,
         capabilities: { tools: { listChanged: false }, resources: { listChanged: false }, prompts: { listChanged: false } },
         serverInfo: { name: SERVER_NAME, version: SERVER_VERSION },
-        instructions: 'AgentHub: Carbon plans, Codex/DSH executes. Use bridge_delegate; stop on [AGENT_BRIDGE_PAUSED]; never auto-retry.',
+    instructions: 'AgentHub: Carbon/NEON plans, Codex/DSH executes. Use bridge_delegate; stop on [AGENT_BRIDGE_PAUSED]; never auto-retry.',
       },
     });
     return;

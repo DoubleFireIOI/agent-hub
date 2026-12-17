@@ -584,7 +584,7 @@ function Activate-RelayProfile {
     Save-ProfilesDoc -Doc $doc
     Write-Ok ("已切换到中转：{0} — {1} @ {2} ({3})" -f $Profile.label, $Profile.modelId, $Profile.url, $Profile.wireProtocol)
     Write-Host '官方登录态未改动；对话数据未移动。'
-    Write-Host '提醒：若中转的 modelId 不含 carbon，请把 AgentHub\config.json 的 brain.model_pattern 改成能匹配它的正则，否则桥接模型守卫会拒绝委派。'
+Write-Host '提醒：若中转的 modelId 不含 carbon/neon，请把 AgentHub\config.json 的 brain.model_pattern 改成能匹配它的正则，否则桥接模型守卫会拒绝委派。'
     if ($Launch) { Start-Antigravity }
 }
 
@@ -790,7 +790,7 @@ function Get-ApiState {
     $stats = Get-ConversationStats
     $doc = Read-ProfilesDoc
     $match = Test-LiveOfficialInProfiles
-    $brainPattern = 'carbon'
+    $brainPattern = 'carbon|neon'
     $enforceModel = $false
     try {
         $cfg = Read-JsonFile -Path (Join-Path $script:HubRoot 'config.json')

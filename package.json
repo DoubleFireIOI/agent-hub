@@ -1,8 +1,8 @@
 {
   "name": "agent-hub",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": false,
-  "description": "Bridge Antigravity (Gemini 4 Carbon planning) with Codex / DeepSeek Harness executors over MCP, with shared skills, knowledge, files, quota pause, and a web launcher for account/relay/Codex route control.",
+  "description": "Bridge Antigravity (Gemini 4 Carbon or NEON planning) with Codex / DeepSeek Harness executors over MCP, with shared skills, knowledge, files, quota pause, and a Windows web launcher for account/relay/Codex route control and an MCP on/off switch.",
   "license": "MIT",
   "type": "module",
   "engines": {

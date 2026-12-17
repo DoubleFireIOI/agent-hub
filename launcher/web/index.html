@@ -294,6 +294,10 @@
             <p>Agent Bridge 插件、Antigravity 连接与最近委派</p>
           </div>
           <div class="mcp-actions">
+            <label class="mcp-power" for="mcpPowerToggle" title="一键关闭/开启 AgentHub MCP（插件、hooks、rules）">
+              <span class="toggle"><input id="mcpPowerToggle" type="checkbox"><span class="toggle-track" aria-hidden="true"></span></span>
+              <span id="mcpPowerText">MCP 读取中</span>
+            </label>
             <button id="mcpRefreshBtn" class="btn subtle small" type="button">
               <span data-icon="refresh"></span><span>重新连接</span>
             </button>
@@ -354,7 +358,7 @@
       <span class="footer-item"><span class="dot-safe"></span>所有配置共用同一份本地对话库</span>
       <span class="footer-sep">·</span>
       <span class="footer-item">切换前请完全退出 Antigravity（含托盘）</span>
-      <span class="footer-path" id="hubRoot">AgentHub</span>
+      <span class="footer-path" id="hubRoot">C:\Users\phh03\AgentHub</span>
     </footer>
   </div>
 
