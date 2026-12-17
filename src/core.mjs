@@ -407,10 +407,10 @@ export async function delegate(options = {}, ctx = {}) {
     return {
       status: 'running', paused: false, run_id: runId, executor, model,
       workspace, session_id: manifest.session_id,
-      summary: `任务已在后台启动（${executor} / ${model}）。请使用 bridge_wait({run_id:"${runId}"}) 等待结果，或用 bridge_status 查询。`,
+      summary: `任务已在后台启动（${executor} / ${model}）。请把 run_id 告诉用户并结束本轮；不要循环 bridge_wait/bridge_status（每次调用都会消耗 Brain 额度）。用户之后要看结果时再查询一次。`,
       final_message: '',
       result_path: resultPathFor(runDir),
-      stop_instruction: '不要自动重复启动同一任务。请调用 bridge_wait 或 bridge_status 获取结果。',
+      stop_instruction: '不要自动重复启动同一任务。收到 STARTED 后向用户报告 run_id 并结束本轮，不要循环 bridge_wait/bridge_status；用户之后要看结果时再查询一次。',
     };
   }
   return await execute();
@@ -742,7 +742,7 @@ export async function waitForRun(config, runId, { timeoutSeconds = 3600, pollMs 
         executor: run?.executor,
         model: run?.model,
         workspace: run?.workspace,
-        summary: `等待超时（${timeoutSeconds}s），任务状态: ${run?.status || 'running'}。请稍后再次调用 bridge_wait，不要重新启动任务。`,
+        summary: `等待超时（${timeoutSeconds}s），任务状态: ${run?.status || 'running'}。不要继续循环等待；请把 run_id 和当前状态告诉用户并结束本轮，用户之后要看结果时再查询一次；不要重新启动任务。`,
         final_message: '',
         error: '',
         kind: run?.result?.kind || null,
@@ -826,7 +826,7 @@ export function formatResult(result) {
       result.summary || '任务已在后台启动。',
       ...(progLines.length ? ['', ...progLines] : []),
       '',
-      '下一步：调用 bridge_wait({run_id:"' + (result.run_id || '') + '", timeout_seconds:...}) 等待结果，或 bridge_status 查询。不要自动重新启动同一任务。',
+      '下一步：把 run_id 告诉用户并结束本轮；不要循环等待（每次 bridge_wait/bridge_status 都是一次新的 Brain 推理，会消耗 Antigravity 额度）。用户要求看结果/进度时，再调用一次 bridge_wait 或 bridge_status；不要自动重新启动同一任务。',
       '[/AGENT_BRIDGE_STARTED]',
     ].join('\n');
   }

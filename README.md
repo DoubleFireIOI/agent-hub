@@ -196,11 +196,12 @@ node src\cli.mjs gateway show
 
 - **不循环报错**：执行器额度/限流/认证/模型不可用/凭据缺失 → 写入 `state/quota.json` 并暂停该 `backend:model`，返回 `[AGENT_BRIDGE_PAUSED]`；随后调用不会再请求模型。大脑自身报错由 `Stop` hook 暂停，下一轮 `PreInvocation` 直接终止。
 - **Antigravity MCP 超时**：Antigravity 的 MCP 客户端约 **180s** 会强制超时。因此：
-  - `bridge_delegate` 同步最多等约 **120s**，未完成返回 `[AGENT_BRIDGE_STARTED]`（任务继续；不要重新派发）；
+  - `bridge_delegate` 同步最多等约 **120s**，未完成返回 `[AGENT_BRIDGE_STARTED]`（任务继续；不要重新派发，也不要本轮循环等待）；
   - `bridge_wait` 单次 `timeout_seconds` 默认 **90**、上限 **120**；
   - running 的 `bridge_status`/`bridge_wait` 带 `progress`（最近命令/消息/事件文件时间）；Codex 会实时写 `codex.stdout.jsonl`。
-  - 如果看到 `MCP tool call ... timed out after 3m0s`，说明客户端等待超时，不是执行器失败；继续 `bridge_status`/`bridge_wait`，不要重复启动。
+  - 如果看到 `MCP tool call ... timed out after 3m0s`，说明客户端等待超时，不是执行器失败；把 run_id/状态告诉用户并结束本轮，之后按需再查一次，不要重复启动。
 - **后台运行**：`background:true` 时执行器是 MCP server 的隐藏子进程，没有独立终端窗口；看 `state/runs/<run_id>/`、工作区文件、`bridge_status` 的 `progress`。
+- **省 Brain 额度（重要）**：Codex 执行时，Brain 每次 `bridge_wait`/`bridge_status` 都是一次新的 Carbon 推理（重发整段上下文），反复轮询会让 Antigravity 额度持续下降。预计 >2 分钟或时长不确定的任务请用 `background:true`；收到 `[AGENT_BRIDGE_STARTED]` 后记录 run_id、告知用户并**结束本轮**，不要循环轮询。用户之后要求看结果/进度时再查一次，或从启动器「最近委派」查看。只有用户明确要求“等它完成”时才用 `bridge_wait`；返回仍在运行就报告并结束本轮。纯 Codex 执行任务可以直接用 Codex++/CLI，不必开 Antigravity。
 - **恢复**：`/bridge-resume`（Antigravity）或 `agent-bridge resume --backend ...` 只清暂停；之后 `bridge_delegate({resume:"<run_id>", ...})` 续作。`agent-bridge resume` 不重跑。
 - **超时**：`executor.timeout_seconds` 是执行器超时（默认 3600s）；超时不会自动重试，也不会暂停（报告失败，由用户决定）。
 

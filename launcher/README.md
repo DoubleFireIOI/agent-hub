@@ -85,6 +85,19 @@ Codex 路由控制假设 **Codex++ 运行在网关模式**（Codex 配置指向�
 
 顶层还有一个 MCP 状态胶囊，点击可跳到该区域。MCP 重启或 Codex++ 开关后，状态会自动恢复。
 
+### 省 Brain 额度：长任务用后台、不轮询
+
+**为什么 Codex 在跑，反重力额度还在掉？** 因为反重力是 Brain：每次 `bridge_wait` / `bridge_status` 都是一次新的 Carbon 推理（整段上下文重发）。`bridge_wait` 单次最多等 120s，若 Brain 循环等待，一个 20–30 分钟的 Codex 任务会额外产生 10 多次 Carbon 调用，额度持续下降；这不是 Codex 消耗了反重力的额度。
+
+规则、技能与工具说明已约定：
+
+- 预计超过约 2 分钟或时长不确定的任务：一开始就用 `bridge_delegate({background:true, ...})`；
+- 收到 `[AGENT_BRIDGE_STARTED]` 后：记录 run_id、告知用户后台已启动、**结束本轮**；不要循环 `bridge_wait`/`bridge_status`；
+- 用户之后要求“看结果/进度”时：再查询一次（`bridge_wait`/`bridge_status`），或直接在启动器「MCP · 桥接 → 最近委派」查看；
+- 只有用户明确要求“等它完成”时才调用 `bridge_wait`；返回仍在运行就报告并结束本轮。
+
+生效需要：新开 Antigravity 对话（或重载插件）读取新规则/技能；MCP 重连后刷新工具说明。**当前有 run 在跑时不要重启 MCP server / Antigravity**，会中断它；等 run 结束后再刷新。
+
 ## 安全与隐私
 
 - 仓库**不包含** `profiles.json`、`state/`、`logs/`、`backups/`、`shared/inbox`、私有知识、第三方技能、`.web-profile/`、任何 token 或 API key；`.gitignore` 已覆盖。

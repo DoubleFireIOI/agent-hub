@@ -24,14 +24,14 @@
 - `[AGENT_BRIDGE_RESULT]`：完成；含 summary、最终消息、run_id、session_id、result_path。
 - `[AGENT_BRIDGE_PAUSED]`：**停止**；含暂停原因/模型/run_id 与恢复方式。不要重试、不要换模型。
 - `[AGENT_BRIDGE_FAILED]`：失败（如超时、参数错误）；不要自动重试，报告用户。
-- `[AGENT_BRIDGE_STARTED]`：`background:true`，或同步等待到 120s 仍未完成；含 run_id 与当前 progress，调用 `bridge_wait`（不要重新派发）。
+- `[AGENT_BRIDGE_STARTED]`：`background:true`，或同步等待到 120s 仍未完成；含 run_id 与当前 progress。**记录 run_id、告知用户并结束本轮，不要循环调用 `bridge_wait`/`bridge_status`**（每次调用都是一次新的 Brain 模型推理，会持续消耗 Antigravity 额度）；用户之后要求看结果时再查一次，不要重新派发。
 
 ### `bridge_status`
-- `{}`：显示暂停状态、最近观测到的大脑模型、最近 runs（running 的 run 会带 progress 摘要）。
-- `{run_id}`：显示单个 run 的状态/摘要/错误；running 时带 `progress`（最近的命令/消息/事件文件大小与修改时间）。
+- `{}`：显示暂停状态、最近观测到的大脑模型、最近 runs（running 的 run 会带 progress 摘要）。用于用户询问状态/进度或委派前后确认，**不要循环轮询**。
+- `{run_id}`：显示单个 run 的状态/摘要/错误；running 时带 `progress`（最近的命令/消息/事件文件大小与修改时间）。同样按需调用，不要循环轮询。
 
 ### `bridge_wait`
-- `{run_id, timeout_seconds?}`：等待后台 run 到终态（completed/paused/failed）并返回对应标记。`timeout_seconds` **默认 90、最大 120**（Antigravity MCP 客户端约 180s 超时；不要传更大值）；超时会返回 running 状态与 progress，继续等，不要重复启动任务。
+- `{run_id, timeout_seconds?}`：等待后台 run 到终态（completed/paused/failed）并返回对应标记。`timeout_seconds` **默认 90、最大 120**（Antigravity MCP 客户端约 180s 超时；不要传更大值）；超时会返回 running 状态与 progress。**不要循环再等**：向用户报告 run_id/状态并结束本轮，待用户要求时再查询一次；不要重复启动任务。仅当用户明确要求“等它完成/查看结果”时使用。
 
 ### `kb_search`
 - `{query, limit?}`：在 `shared/knowledge` 的 `.md/.txt` 中检索；空 query 列出文件。

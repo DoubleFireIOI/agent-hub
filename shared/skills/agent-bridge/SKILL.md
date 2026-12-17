@@ -24,9 +24,9 @@ description: "在 Antigravity（Gemini 4 Carbon，Brain）中把执行工作委�
 
 | 工具 | 参数 | 说明 |
 |---|---|---|
-| `bridge_delegate` | `instruction`（必填）；`plan`（内联文本）；`workspace`（**绝对项目目录**）；`files`（路径数组）；`executor`（`auto`/`codex`/`dsh`）；`model`（可选）；`resume`（上一轮 run_id）；`background`（默认 false）；`timeout_seconds`；`permission`（默认 `workspace-write`） | 委派任务。同步最多等约 **120s**：完成返回 `[AGENT_BRIDGE_RESULT]`，未完成返回 `[AGENT_BRIDGE_STARTED]` + run_id（任务继续，不要重新派发）；`background:true` 立即返回 STARTED。 |
+| `bridge_delegate` | `instruction`（必填）；`plan`（内联文本）；`workspace`（**绝对项目目录**）；`files`（路径数组）；`executor`（`auto`/`codex`/`dsh`）；`model`（可选）；`resume`（上一轮 run_id）；`background`（默认 false）；`timeout_seconds`；`permission`（默认 `workspace-write`） | 委派任务。同步最多等约 **120s**：完成返回 `[AGENT_BRIDGE_RESULT]`，未完成返回 `[AGENT_BRIDGE_STARTED]` + run_id（任务继续，**不要重新派发，也不要本轮循环等待**）；`background:true` 立即返回 STARTED。预计 >2 分钟或时长不确定时优先用它。 |
 | `bridge_status` | `{run_id?}` | 不传 run_id：暂停状态 + 最近 runs；传 run_id：状态/摘要/错误；running 时带 `progress`（最近命令/消息/事件文件）。 |
-| `bridge_wait` | `{run_id, timeout_seconds?}` | 等待到终态或超时。**`timeout_seconds` 取 5–120，默认 90**；超时/仍在 running 不是失败，继续等，不要重复启动。终态返回 RESULT/PAUSED/FAILED。 |
+| `bridge_wait` | `{run_id, timeout_seconds?}` | 等待到终态或超时。**`timeout_seconds` 取 5–120，默认 90**；超时/仍在 running 不是失败，**不要循环再等**——报告 run_id 与状态并结束本轮，待用户要求时再查一次。终态返回 RESULT/PAUSED/FAILED。 |
 | `kb_search` | `{query, limit?}` | 检索共享知识库全部 `.md/.txt`（空 query 列文件）。 |
 | `kb_add` | `{title, content, tags?, path?}` | 写入共享知识；path 相对 `shared/knowledge`，仅 `.md`，默认 `topics/<slug>.md`；文件已存在时生成 `-2`，不覆盖。 |
 
@@ -37,6 +37,8 @@ description: "在 Antigravity（Gemini 4 Carbon，Brain）中把执行工作委�
 - **`resume`**：传上一轮 `run_id` 字符串；不能换执行器；上一轮没有 session 时需重新委派。
 - **`permission`**：默认 workspace-write；`danger-full-access` 仅用户明确要求时用。
 
+> **省 Brain 额度（重要）**：Codex 执行时，Brain 每调用一次 `bridge_wait` 或 `bridge_status`，都是一次新的 Carbon 推理（整段上下文重发），会持续消耗 Antigravity 额度。长任务请用 `background:true`，收到 `[AGENT_BRIDGE_STARTED]` 后结束本轮；不要每 2 分钟轮询。只有用户明确要求“等它跑完/查看结果/看进度”时，才调用 `bridge_wait`（单次最多 120s）；若仍在运行，报告 run_id 并结束本轮。启动器「MCP · 桥接 → 最近委派」也可查看运行状态。
+
 ## 3. 标准流程（Plan → Delegate → Verify → Report）
 
 1. **规划**：写清目标、已知事实/路径、可写范围、步骤、验收标准、风险/暂停点、交付格式。
@@ -45,7 +47,7 @@ description: "在 Antigravity（Gemini 4 Carbon，Brain）中把执行工作委�
    - `[AGENT_BRIDGE_RESULT]` → 验收（§4）。
    - `[AGENT_BRIDGE_PAUSED]` → **立即停止**，不重试/不换模型/执行器/不自动恢复；按 §5 报告。
    - `[AGENT_BRIDGE_FAILED]` → 读错误与 result/日志判因；不盲目重复同一调用。
-   - `[AGENT_BRIDGE_STARTED]` → 记 run_id，用 `bridge_wait`（≤120s）或 `bridge_status` 跟踪；告诉用户任务在后台运行、如何看进度。
+   - `[AGENT_BRIDGE_STARTED]` → 记 run_id，告诉用户任务在后台运行、如何看进度（启动器「最近委派」或稍后询问），然后**结束本轮**；**不要循环调用 `bridge_wait`/`bridge_status`**。用户之后要求看结果时，再调用一次 `bridge_wait`（≤120s）或 `bridge_status`；仍在运行则报告 run_id 并再次结束本轮。
 4. **验收**：核对产物文件、diff、测试/命令输出、是否越界；不要照抄执行器结论。
 5. **收尾**：可复用结论用 `kb_add` 沉淀；报告完成项、证据、未完成/风险、run_id（如有暂停）。
 
@@ -92,7 +94,7 @@ agent-bridge resume --backend codex
 agent-bridge doctor
 ```
 
-- 长任务用 `background:true` + `bridge_wait`；`bridge_status` 的 `progress` 可看最近命令/消息。
+- 长任务用 `background:true`；收到 STARTED 后结束本轮，不要循环 `bridge_wait`/`bridge_status`（每次调用都是一次新的 Brain 推理，会消耗 Antigravity 额度）。用户之后要看结果时再查一次；`bridge_status` 的 `progress` 可看最近命令/消息。
 - 运行记录在 `state/runs/<run_id>/`（task.md、manifest.json、result.md、final.md、stdout/stderr）；工作区文件也是进度证据。
 - Antigravity MCP 客户端约 180s 超时，因此 bridge 把单次等待限制在 120s；不要传更大的 `bridge_wait` 超时。
 

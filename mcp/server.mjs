@@ -46,7 +46,8 @@ const TOOLS = [
     description: [
       'Delegate an implementation/experiment/writing task to an execution agent (Codex GPT-6.3-Astra by default, or DeepSeek Harness/DSH).',
       'Use this after you (the planning brain) have decided the plan. It creates a run in the shared AgentHub, runs the executor in the given workspace,',
-      'and returns the executor final message. A synchronous call waits at most ~120s; if the task is still running it returns [AGENT_BRIDGE_STARTED] with a run_id (never re-launch it; call bridge_wait). For known long tasks set background=true immediately.',
+      'and returns the executor final message. For tasks likely to take more than ~2 minutes (or of uncertain duration), set background=true immediately: it returns [AGENT_BRIDGE_STARTED] with a run_id; report the run_id to the user and END YOUR TURN.',
+      'Do NOT poll bridge_wait/bridge_status in a loop: every Antigravity tool call is a new brain model turn and burns Carbon quota while Codex is working. A synchronous call waits at most ~120s; if it returns [AGENT_BRIDGE_STARTED], never re-launch it and do not loop bridge_wait; report the run_id and end the turn. Later, when the user asks for the result, call bridge_wait or bridge_status once.',
       'If the result is [AGENT_BRIDGE_PAUSED], STOP: do not retry or switch models; report to the user.',
       'For follow-up work, pass resume=<previous run_id> to continue the same executor session.',
     ].join(' '),
@@ -61,7 +62,7 @@ const TOOLS = [
         executor: { type: 'string', enum: ['auto', 'codex', 'dsh'], description: 'Execution backend. auto uses config default (codex). codex = GPT-6.3-Astra, dsh = DeepSeek Harness.' },
         model: { type: 'string', description: 'Optional model override; normally omit and let config auto-resolve.' },
         resume: { type: 'string', description: 'Previous run_id to continue in the same backend session.' },
-        background: { type: 'boolean', description: 'If true, return immediately with a run_id; use bridge_wait/bridge_status.' },
+        background: { type: 'boolean', description: 'If true, return immediately with a run_id. Recommended for long tasks; report the run_id and end the turn instead of polling.' },
         timeout_seconds: { type: 'integer', minimum: 30, description: 'Execution timeout in seconds (default config, usually 3600).' },
         permission: { type: 'string', enum: ['workspace-write', 'danger-full-access'], description: 'Sandbox/permission mode for the executor (default workspace-write).' },
       },
@@ -70,7 +71,7 @@ const TOOLS = [
   },
   {
     name: 'bridge_status',
-    description: 'Check AgentHub pause state, last observed brain model, and recent runs. With run_id, return one run status. Use this before/after delegating; never re-launch a task just because a wait timed out.',
+    description: 'Check AgentHub pause state, last observed brain model, and recent runs. With run_id, return one run status. Use when the user asks for status/progress or to confirm pause state; do NOT call it in a polling loop (each call is a new Antigravity model turn and consumes Carbon quota). Never re-launch a task just because a wait timed out.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -81,7 +82,7 @@ const TOOLS = [
   },
   {
     name: 'bridge_wait',
-    description: 'Wait for a background run to finish (completed, paused, or failed) and return the result. Waits at most 120 seconds per call to stay below the MCP client timeout; if it returns still-running, call bridge_wait again after a short pause. Never start a duplicate run.',
+    description: 'Wait for a background run to finish (completed, paused, or failed) and return the result. Use only when the user explicitly asks to wait for or check the result (or when resuming a known run). Waits at most 120 seconds per call to stay below the MCP client timeout; if it returns still-running, report the run_id and END YOUR TURN - do NOT call bridge_wait or bridge_status again in a loop. Every call is a new Antigravity model turn and burns Carbon quota. Never start a duplicate run.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -145,7 +146,9 @@ async function callTool(rawName, args) {
         return textResult(formatResult(result));
       }
       // Start detached in-process, then wait at most 120s. If still running,
-      // return STARTED so Carbon can poll; the run continues in the server.
+      // return STARTED so Carbon can report the run and end its turn; the run
+      // continues in the server. Do not encourage polling: each poll is a new
+      // brain model turn and burns Antigravity quota.
       const started = await delegate({ ...a, background: true }, { config, log });
       if (started.status !== 'running') return textResult(formatResult(started));
       const waited = await waitForRun(config, started.run_id, { timeoutSeconds: MCP_SYNC_WAIT_SECONDS });
@@ -158,7 +161,7 @@ async function callTool(rawName, args) {
           model: started.model,
           workspace: started.workspace,
           result_path: started.result_path,
-          summary: `任务仍在后台运行（已等待 ${MCP_SYNC_WAIT_SECONDS}s）。请调用 bridge_wait({run_id:"${started.run_id}"}) 继续等待；不要重新启动任务。`,
+          summary: `任务仍在后台运行（已等待 ${MCP_SYNC_WAIT_SECONDS}s）。不要把本轮继续用于轮询；请把 run_id 和当前状态告诉用户并结束本轮。之后用户要看结果时，再调用 bridge_wait/bridge_status 查询一次，或从启动器「最近委派」查看；不要重新启动任务。`,
           final_message: '',
           progress: run?.progress || null,
         }));
