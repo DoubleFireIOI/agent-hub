@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   loadConfig, appendLog, redactSecrets, shortText, readTailLines, nowIso,
+  readJson, writeJsonAtomic, sleep,
 } from './util.mjs';
 import {
   readQuota, pause, resume, listPauses, readBrain, recordBrainObservation,
@@ -237,12 +238,161 @@ function handlePreInvocation(config, payload) {
   out({ injectSteps: [], terminationBehavior: '' });
 }
 
-function handleStop(config, payload) {
+const STOP_WAIT_DEFAULT_MAX_SECONDS = 3600;
+const STOP_WAIT_SLACK_MS = 3000;
+const STOP_WAIT_GRACE_MS = 5000;
+
+function stopWaitSettings(config) {
+  const sw = config?.stop_wait || {};
+  return {
+    enabled: sw.enabled !== false,
+    maxSeconds: Math.max(30, Number(sw.max_seconds) || STOP_WAIT_DEFAULT_MAX_SECONDS),
+    pollMs: Math.max(250, Math.min(5000, Number(sw.poll_ms) || 1000)),
+  };
+}
+
+function stopMarkerPath(config, conversationId) {
+  const id = String(conversationId || '').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 120) || 'unknown';
+  return path.join(config._paths.state, 'hook-stop-wait', `${id}.json`);
+}
+
+function recordDelegateMarker(config, payload) {
+  const sw = stopWaitSettings(config);
+  if (!sw.enabled) return;
+  const conversationId = String(payload.conversationId || '');
+  if (!conversationId) return;
+  const file = stopMarkerPath(config, conversationId);
+  const cur = readJson(file, null);
+  const pending = cur && Array.isArray(cur.pending)
+    ? cur.pending.filter((p) => p && Number.isFinite(Number(p.at)))
+    : [];
+  pending.push({ at: Date.now() });
+  writeJsonAtomic(file, {
+    conversationId,
+    pending: pending.slice(-10),
+    updated_at: nowIso(),
+  });
+  logLine(config, `Stop-wait marker: conversation=${conversationId} pending=${Math.min(pending.length, 10)}`);
+}
+
+function clearDelegateMarker(config, conversationId) {
+  if (!conversationId) return;
+  try { fs.unlinkSync(stopMarkerPath(config, conversationId)); } catch {}
+}
+
+function listRunManifests(config) {
+  let names = [];
+  try {
+    names = fs.readdirSync(config._paths.runs, { withFileTypes: true })
+      .filter((d) => d.isDirectory())
+      .map((d) => d.name);
+  } catch {
+    return [];
+  }
+  const runs = [];
+  for (const name of names) {
+    const run = readJson(path.join(config._paths.runs, name, 'manifest.json'), null);
+    if (!run || !run.run_id) continue;
+    run._createdMs = Date.parse(run.created_at || '') || 0;
+    runs.push(run);
+  }
+  return runs;
+}
+
+function isActiveRun(run) {
+  return run.status === 'running' || run.status === 'queued';
+}
+
+function runsSince(config, sinceMs) {
+  return listRunManifests(config)
+    .filter((run) => run._createdMs >= sinceMs)
+    .sort((a, b) => a._createdMs - b._createdMs);
+}
+
+function summarizeRunForStop(run) {
+  const summary = run.result?.summary || run.final_message_excerpt || run.error || '';
+  const clean = shortText(String(summary || '').replace(/\s+/g, ' ').trim(), 500);
+  const parts = [`- ${run.run_id || '?'} [${run.status || 'unknown'}]`];
+  if (run.model) parts.push(`model=${run.model}`);
+  if (clean) parts.push(`summary=${clean}`);
+  if (run.result_path) parts.push(`result=${run.result_path}`);
+  return parts.join(' | ');
+}
+
+function buildStopContinueReason(runs) {
+  const paused = runs.some((r) => r.status === 'paused');
+  const failed = runs.some((r) => r.status === 'failed');
+  let head;
+  if (paused) {
+    head = '后台桥接运行已暂停（paused）。请立即向用户报告暂停的 run_id、原因与恢复方式；不要重试，不要切换模型/执行器。';
+  } else if (failed) {
+    head = '后台桥接运行中有失败项（failed）。请读取结果/日志并向用户报告错误与已生成文件；不要自动重试失败任务。';
+  } else {
+    head = '后台桥接运行已完成。请核对产物/输出并向用户验收、汇报；不要重新派发同一任务。';
+  }
+  return [
+    head,
+    ...runs.map(summarizeRunForStop),
+    '（这是 AgentHub Stop hook 在后台任务结束后自动注入的消息；无需再轮询 bridge_wait/bridge_status。需要完整摘要时可用 bridge_status 查询一次。）',
+  ].join('\n');
+}
+
+async function waitForBackgroundRuns(config, payload) {
+  const sw = stopWaitSettings(config);
+  if (!sw.enabled) return null;
+  const conversationId = String(payload.conversationId || '');
+  if (!conversationId) return null;
+  const marker = readJson(stopMarkerPath(config, conversationId), null);
+  const pending = marker && Array.isArray(marker.pending)
+    ? marker.pending.filter((p) => Number.isFinite(Number(p.at)))
+    : [];
+  if (!pending.length) return null;
+  const since = Math.min(...pending.map((p) => Number(p.at))) - STOP_WAIT_SLACK_MS;
+
+  let all = runsSince(config, since);
+  // PreToolUse runs just before the MCP call; allow a brief grace period for the
+  // run manifest to appear. This still does not call any model.
+  if (!all.length) {
+    const graceEnd = Date.now() + Math.min(STOP_WAIT_GRACE_MS, sw.pollMs * 5);
+    while (!all.length && Date.now() < graceEnd) {
+      await sleep(Math.min(500, sw.pollMs));
+      all = runsSince(config, since);
+    }
+  }
+
+  let active = all.filter(isActiveRun);
+  if (!active.length) {
+    clearDelegateMarker(config, conversationId);
+    return null;
+  }
+
+  logLine(config, `Stop wait: conversation=${conversationId} active=${active.map((r) => r.run_id).join(',')} max=${sw.maxSeconds}s`);
+  const deadline = Date.now() + sw.maxSeconds * 1000;
+  while (Date.now() < deadline) {
+    await sleep(sw.pollMs);
+    active = runsSince(config, since).filter(isActiveRun);
+    if (!active.length) break;
+  }
+  if (active.length) {
+    logLine(config, `Stop wait timeout after ${sw.maxSeconds}s; still running=${active.map((r) => r.run_id).join(',')}`);
+    clearDelegateMarker(config, conversationId);
+    return null;
+  }
+
+  const finished = runsSince(config, since);
+  clearDelegateMarker(config, conversationId);
+  if (!finished.length) return null;
+  logLine(config, `Stop wait done: conversation=${conversationId} runs=${finished.map((r) => `${r.run_id}:${r.status}`).join(',')} -> continue`);
+  return { decision: 'continue', reason: buildStopContinueReason(finished) };
+}
+
+async function handleStop(config, payload) {
   try {
     const steps = parseSteps(payload.transcriptPath);
     const turnSteps = stepsForCurrentTurn(steps);
     let model = payload.modelName && payload.modelName !== 'auto' ? String(payload.modelName) : null;
     if (!model) model = transcriptModel(steps);
+    let detected = null;
     recordBrainObservation(config, {
       model, event: 'Stop', conversationId: payload.conversationId,
       cwd: payload.cwd, transcriptPath: payload.transcriptPath,
@@ -251,13 +401,15 @@ function handleStop(config, payload) {
     // or brain is already paused, or because of a model guard) is not a new
     // brain API failure. Do not re-pause the brain from our own injected text.
     if (payload.terminationReason === 'TERMINAL_CUSTOM_HOOK') {
+      clearDelegateMarker(config, payload.conversationId);
       logLine(config, `Stop custom-hook termination; no new brain pause`);
       out({});
       return;
     }
     const errors = collectErrorStrings(payload, turnSteps);
-    const detected = detectBrainPause(errors, model);
-    logLine(config, `Stop reason=${payload.terminationReason || ''} model=${model || ''} errors=${errors.length} detected=${detected ? detected.kind : 'none'}`);
+    detected = detectBrainPause(errors, model);
+    const errBrief = shortText(String(payload.error || errors[0] || '').replace(/\s+/g, ' ').trim(), 200);
+    logLine(config, `Stop reason=${payload.terminationReason || ''} continuationActive=${Boolean(payload.continuationActive)} model=${model || ''} errors=${errors.length} detected=${detected ? detected.kind : 'none'}${errBrief ? ` error=${errBrief}` : ''}`);
     if (detected) {
       const quota = readQuota(config);
       if (!quota.paused?.['brain:*']) {
@@ -269,6 +421,15 @@ function handleStop(config, payload) {
         });
         logLine(config, `brain paused: ${entry.kind} ${shortText(message, 300)}`);
       }
+      clearDelegateMarker(config, payload.conversationId);
+    } else if (payload.terminationReason === 'NO_TOOL_CALL' || !payload.terminationReason) {
+      const decision = await waitForBackgroundRuns(config, payload);
+      if (decision) {
+        out(decision);
+        return;
+      }
+    } else {
+      clearDelegateMarker(config, payload.conversationId);
     }
   } catch (err) {
     logLine(config, `Stop hook error: ${err.message}`);
@@ -308,6 +469,9 @@ function handlePreToolUse(config, payload) {
       }
     }
     logLine(config, `PreToolUse ${bridgeLabel} model=${payloadModel || '?'} -> allow`);
+    if (/bridge_delegate/i.test(bridgeLabel)) {
+      try { recordDelegateMarker(config, payload); } catch (err) { logLine(config, `Stop-wait marker error: ${err.message}`); }
+    }
     out({ decision: 'allow' });
   } catch {
     out({ decision: 'allow' });
@@ -332,7 +496,7 @@ if (event === 'SessionStart') {
 } else if (event === 'PreInvocation') {
   handlePreInvocation(config, payload);
 } else if (event === 'Stop') {
-  handleStop(config, payload);
+  await handleStop(config, payload);
 } else if (event === 'PreToolUse') {
   handlePreToolUse(config, payload);
 } else {

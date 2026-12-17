@@ -9,6 +9,11 @@
     "max_retries": 1,
     "retry_delay_ms": 2000
   },
+  "stop_wait": {
+    "enabled": true,
+    "max_seconds": 3600,
+    "poll_ms": 1000
+  },
   "codex": {
     "enabled": true,
     "cli": "auto",

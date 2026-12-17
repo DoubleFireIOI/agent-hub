@@ -37,7 +37,7 @@ description: "在 Antigravity（Gemini 4 Carbon，Brain）中把执行工作委�
 - **`resume`**：传上一轮 `run_id` 字符串；不能换执行器；上一轮没有 session 时需重新委派。
 - **`permission`**：默认 workspace-write；`danger-full-access` 仅用户明确要求时用。
 
-> **省 Brain 额度（重要）**：Codex 执行时，Brain 每调用一次 `bridge_wait` 或 `bridge_status`，都是一次新的 Carbon 推理（整段上下文重发），会持续消耗 Antigravity 额度。长任务请用 `background:true`，收到 `[AGENT_BRIDGE_STARTED]` 后结束本轮；不要每 2 分钟轮询。只有用户明确要求“等它跑完/查看结果/看进度”时，才调用 `bridge_wait`（单次最多 120s）；若仍在运行，报告 run_id 并结束本轮。启动器「MCP · 桥接 → 最近委派」也可查看运行状态。
+> **省 Brain 额度（重要）**：Codex 执行时，Brain 每调用一次 `bridge_wait` 或 `bridge_status`，都是一次新的 Carbon 推理（整段上下文重发），会持续消耗 Antigravity 额度。长任务请用 `background:true`，收到 `[AGENT_BRIDGE_STARTED]` 后结束本轮；不要每 2 分钟轮询。**Stop wait 默认开启**：结束本轮后，Stop hook 会在后台 run 结束时等待并自动以 `continue` 唤醒你一次（带结果摘要）；收到自动唤醒后直接验收/汇报，不要重新派发。若 Stop wait 被禁用/超时/用户取消，则按用户询问再查一次。只有用户明确要求“等它跑完/查看结果/看进度”时，才调用 `bridge_wait`（单次最多 120s）；若仍在运行，报告 run_id 并结束本轮。启动器「MCP · 桥接 → 最近委派」也可查看运行状态。
 
 ## 3. 标准流程（Plan → Delegate → Verify → Report）
 
@@ -47,7 +47,7 @@ description: "在 Antigravity（Gemini 4 Carbon，Brain）中把执行工作委�
    - `[AGENT_BRIDGE_RESULT]` → 验收（§4）。
    - `[AGENT_BRIDGE_PAUSED]` → **立即停止**，不重试/不换模型/执行器/不自动恢复；按 §5 报告。
    - `[AGENT_BRIDGE_FAILED]` → 读错误与 result/日志判因；不盲目重复同一调用。
-   - `[AGENT_BRIDGE_STARTED]` → 记 run_id，告诉用户任务在后台运行、如何看进度（启动器「最近委派」或稍后询问），然后**结束本轮**；**不要循环调用 `bridge_wait`/`bridge_status`**。用户之后要求看结果时，再调用一次 `bridge_wait`（≤120s）或 `bridge_status`；仍在运行则报告 run_id 并再次结束本轮。
+   - `[AGENT_BRIDGE_STARTED]` → 记 run_id，告诉用户任务在后台运行、如何看进度（启动器「最近委派」或稍后询问），然后**结束本轮**；**不要循环调用 `bridge_wait`/`bridge_status`**。若 Stop wait 开启，后台 run 完成时 Stop hook 会自动注入唤醒消息；收到后按终态验收/汇报，不要重新派发。若没有自动唤醒（禁用/超时/取消），用户之后要求看结果时，再调用一次 `bridge_wait`（≤120s）或 `bridge_status`；仍在运行则报告 run_id 并再次结束本轮。
 4. **验收**：核对产物文件、diff、测试/命令输出、是否越界；不要照抄执行器结论。
 5. **收尾**：可复用结论用 `kb_add` 沉淀；报告完成项、证据、未完成/风险、run_id（如有暂停）。
 

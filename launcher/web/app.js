@@ -1294,7 +1294,7 @@
         <li><span class="help-num">4</span><span>中转在「添加中转」里填写：完整 Base URL、协议、精确模型 ID、API Key；保存后选中再切换。</span></li>
         <li><span class="help-num">5</span><span>想回官方但保留当前登录，点「回官方（保留登录）」；它只关闭网关。</span></li>
         <li><span class="help-num">6</span><span>「总览」里可以直接切 Antigravity（官方账号 / 中转网关）和 Codex（官方额度 / 中转）。Codex 路由会改 Codex 配置里的 model，经 Codex++ 网关按 <span class="help-code">供应商/模型</span> 前缀路由。</span></li>
-        <li><span class="help-num">7</span><span>长任务让 Brain 用 <span class="help-code">background:true</span>；收到 <span class="help-code">[AGENT_BRIDGE_STARTED]</span> 后结束本轮，不要循环调用 <span class="help-code">bridge_wait</span>，否则每次轮询都会重新消耗 Carbon 额度。</span></li>
+        <li><span class="help-num">7</span><span>长任务让 Brain 用 <span class="help-code">background:true</span>；收到 <span class="help-code">[AGENT_BRIDGE_STARTED]</span> 后结束本轮，不要循环调用 <span class="help-code">bridge_wait</span>（每次轮询都会重新消耗 Carbon 额度）。Stop hook 默认会在后台 run 完成后自动唤醒 Brain 一次，期间该轮会显示“运行中”。</span></li>
       </ol>
       <div class="help-section-title">常见问题</div>
       <ul class="help-list">
@@ -1304,7 +1304,7 @@
         <li><b>官方账号被清空：</b>快照仍在凭据管理器里，选中保存过的官方配置重新切换即可；不要点「添加新官方账号」除非确实要登录另一个。</li>
         <li><b>对话同步：</b>所有配置共用 <span class="help-code">~/.gemini/antigravity</span> 的同一份本地对话库；切换只换登录态与网关，不移动对话。</li>
         <li><b>Codex 路由：</b>需要 Codex++ 网关运行中才能获取供应商/模型列表；应用后新开的 Codex 会话和 AgentHub 委派生效，已打开的 Codex 实例可能需要重启。若 Codex++ 后续重写了 Codex 配置，重新点一次「应用 Codex 路由」即可。</li>
-        <li><b>Codex 跑着反重力还掉额度：</b>Brain 每次 <span class="help-code">bridge_wait</span> / <span class="help-code">bridge_status</span> 都是一次新的 Carbon 推理（重发整段上下文）。长任务用 <span class="help-code">background:true</span>，收到 STARTED 后结束本轮、不要轮询；用户之后要看结果时再查一次。纯执行任务可以直接开 Codex++/CLI，不必开反重力。</li>
+        <li><b>Codex 跑着反重力还掉额度：</b>Brain 每次 <span class="help-code">bridge_wait</span> / <span class="help-code">bridge_status</span> 都是一次新的 Carbon 推理（重发整段上下文）。长任务用 <span class="help-code">background:true</span>，收到 STARTED 后结束本轮、不要轮询；Stop hook 默认会在后台完成后自动唤醒一次（`stop_wait`，可在 config.json 关闭或调 max_seconds）。纯执行任务可以直接开 Codex++/CLI，不必开反重力。</li>
       </ul>
       <div class="modal-note info">详细文档：<span class="help-code">AgentHub\\launcher\\README.md</span></div>`;
     showModal({

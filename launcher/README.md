@@ -93,6 +93,7 @@ Codex 路由控制假设 **Codex++ 运行在网关模式**（Codex 配置指向�
 
 - 预计超过约 2 分钟或时长不确定的任务：一开始就用 `bridge_delegate({background:true, ...})`；
 - 收到 `[AGENT_BRIDGE_STARTED]` 后：记录 run_id、告知用户后台已启动、**结束本轮**；不要循环 `bridge_wait`/`bridge_status`；
+- **自动唤醒（默认开启）**：Stop hook 会在本地等待本会话的后台 run（不调用模型、不耗 Carbon）；run 完成/暂停/失败后返回 `continue` 与结果摘要，Antigravity 只再调用一次 Brain 来验收/汇报。配置：`config.json` → `stop_wait.enabled` / `max_seconds`（默认 3600）/ `poll_ms`（默认 1000）；Stop hook 超时由 setup 自动设为 `max_seconds + 120` 秒。等待期间该轮会显示“运行中”，不要关闭/取消；禁用、超时或取消时 fail-open，之后手动查看。
 - 用户之后要求“看结果/进度”时：再查询一次（`bridge_wait`/`bridge_status`），或直接在启动器「MCP · 桥接 → 最近委派」查看；
 - 只有用户明确要求“等它完成”时才调用 `bridge_wait`；返回仍在运行就报告并结束本轮。
 

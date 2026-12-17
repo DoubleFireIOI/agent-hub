@@ -24,6 +24,12 @@ export function renderPluginFiles(config) {
   const hookScript = path.join(config._hub_root, 'src', 'antigravity-hook.mjs');
   const pluginJson = fs.readFileSync(path.join(source, 'plugin.json'), 'utf8');
   const rules = fs.readFileSync(path.join(source, 'rules', 'AGENTS.md'), 'utf8');
+  const stopWait = config.stop_wait || {};
+  const stopWaitEnabled = stopWait.enabled !== false;
+  const stopWaitMax = Math.max(30, Number(stopWait.max_seconds) || 3600);
+  // Stop hook waits for background runs locally; leave a margin below its
+  // timeout so the hook can fail open and let Brain stop cleanly.
+  const stopTimeout = stopWaitEnabled ? Math.max(60, stopWaitMax + 120) : 15;
 
   const mcpConfig = {
     mcpServers: {
@@ -50,7 +56,7 @@ export function renderPluginFiles(config) {
       SessionStart: [{ type: 'command', command: hookCommand(node, hookScript, 'SessionStart'), timeout: 15 }],
       PreInvocation: [{ type: 'command', command: hookCommand(node, hookScript, 'PreInvocation'), timeout: 15 }],
       PreToolUse: [preTool],
-      Stop: [{ type: 'command', command: hookCommand(node, hookScript, 'Stop'), timeout: 15 }],
+      Stop: [{ type: 'command', command: hookCommand(node, hookScript, 'Stop'), timeout: stopTimeout }],
     },
   };
 

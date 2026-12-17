@@ -33,6 +33,14 @@
 ### `bridge_wait`
 - `{run_id, timeout_seconds?}`：等待后台 run 到终态（completed/paused/failed）并返回对应标记。`timeout_seconds` **默认 90、最大 120**（Antigravity MCP 客户端约 180s 超时；不要传更大值）；超时会返回 running 状态与 progress。**不要循环再等**：向用户报告 run_id/状态并结束本轮，待用户要求时再查询一次；不要重复启动任务。仅当用户明确要求“等它完成/查看结果”时使用。
 
+### Stop hook 自动唤醒（`stop_wait`）
+
+- Brain 以 `background:true` 结束本轮后，`Stop` hook 会根据 `PreToolUse` 记录的会话标记，在本地等待该会话启动的后台 run（不调用任何模型，不消耗 Carbon 额度）。
+- run 结束（completed / paused / failed）后，Stop hook 返回 `{"decision":"continue","reason":"..."}`，Antigravity 只再调用一次 Brain 来验收/汇报；之后正常停止，不循环。
+- 配置（`config.json`）：`stop_wait.enabled`（默认 `true`）、`stop_wait.max_seconds`（默认 `3600`）、`stop_wait.poll_ms`（默认 `1000`）；Stop hook 超时由 setup 自动设为 `max_seconds + 120` 秒。
+- 禁用、超时（超过 `max_seconds`）、用户取消或 hook 被中断时 fail-open：Brain 正常停止，后台 run 继续；用户之后手动查看/询问即可。等待期间 Antigravity 该轮会保持“运行中”，不要关闭窗口或取消。
+- 当前按“会话 + 启动时间窗口”匹配 run；多会话同时委派时可能等待到同一时间窗口内的其他 run，建议同一时间只跑一个长任务。
+
 ### `kb_search`
 - `{query, limit?}`：在 `shared/knowledge` 的 `.md/.txt` 中检索；空 query 列出文件。
 

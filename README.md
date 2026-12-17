@@ -202,6 +202,7 @@ node src\cli.mjs gateway show
   - 如果看到 `MCP tool call ... timed out after 3m0s`，说明客户端等待超时，不是执行器失败；把 run_id/状态告诉用户并结束本轮，之后按需再查一次，不要重复启动。
 - **后台运行**：`background:true` 时执行器是 MCP server 的隐藏子进程，没有独立终端窗口；看 `state/runs/<run_id>/`、工作区文件、`bridge_status` 的 `progress`。
 - **省 Brain 额度（重要）**：Codex 执行时，Brain 每次 `bridge_wait`/`bridge_status` 都是一次新的 Carbon 推理（重发整段上下文），反复轮询会让 Antigravity 额度持续下降。预计 >2 分钟或时长不确定的任务请用 `background:true`；收到 `[AGENT_BRIDGE_STARTED]` 后记录 run_id、告知用户并**结束本轮**，不要循环轮询。用户之后要求看结果/进度时再查一次，或从启动器「最近委派」查看。只有用户明确要求“等它完成”时才用 `bridge_wait`；返回仍在运行就报告并结束本轮。纯 Codex 执行任务可以直接用 Codex++/CLI，不必开 Antigravity。
+- **Stop hook 自动唤醒（默认开启）**：结束本轮后，`Stop` hook 在本地等待本会话启动的后台 run（不调用模型、不耗额度）；run 完成/暂停/失败后返回 `{"decision":"continue","reason":"..."}`，Antigravity 只再调用一次 Brain 验收/汇报。配置：`stop_wait.enabled`、`stop_wait.max_seconds`（默认 3600）、`stop_wait.poll_ms`（默认 1000）；setup 自动把 Stop hook 超时设为 `max_seconds + 120` 秒。等待期间该轮显示“运行中”；禁用/超时/取消时 fail-open。按“会话 + 启动时间窗口”匹配 run，多会话并发时建议同一时间只跑一个长任务。
 - **恢复**：`/bridge-resume`（Antigravity）或 `agent-bridge resume --backend ...` 只清暂停；之后 `bridge_delegate({resume:"<run_id>", ...})` 续作。`agent-bridge resume` 不重跑。
 - **超时**：`executor.timeout_seconds` 是执行器超时（默认 3600s）；超时不会自动重试，也不会暂停（报告失败，由用户决定）。
 
