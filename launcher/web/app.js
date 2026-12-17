@@ -596,6 +596,9 @@
       : '还没有 hook 观测记录';
     const chips = [];
     chips.push(`<span class="meta-chip ${brain.lastModel && brain.guardMatch === false ? 'warn' : 'ok'}">守卫 ${escapeHtml(guard.modelPattern || 'carbon|neon')}${guard.enforceModel ? ' · 强制' : ''}${brain.lastModel && brain.guardMatch === false ? ' · 不匹配' : ''}</span>`);
+    if (/neon-high/i.test(brain.lastModel || '')) {
+      chips.push('<span class="meta-chip warn">NEON High 接口偶发 EOF，建议切 NEON Medium / Carbon Medium</span>');
+    }
     if (executor.default) {
       const chain = Array.isArray(executor.fallbackOrder) && executor.fallbackOrder.length ? ` → ${executor.fallbackOrder.join(' → ')}` : '';
       chips.push(`<span class="meta-chip">执行 ${escapeHtml(executor.default)}${escapeHtml(chain)}</span>`);
@@ -1362,6 +1365,7 @@
         <li><b>Codex 路由：</b>需要 Codex++ 网关运行中才能获取供应商/模型列表；应用后新开的 Codex 会话和 AgentHub 委派生效，已打开的 Codex 实例可能需要重启。若 Codex++ 后续重写了 Codex 配置，重新点一次「应用 Codex 路由」即可。</li>
         <li><b>Codex 跑着反重力还掉额度：</b>Brain 每次 <span class="help-code">bridge_wait</span> / <span class="help-code">bridge_status</span> 都是一次新的 Brain 推理（重发整段上下文）。长任务用 <span class="help-code">background:true</span>，收到 STARTED 后结束本轮、不要轮询；Stop hook 默认会在后台完成后自动唤醒一次（<span class="help-code">stop_wait</span>，可在 config.json 关闭或调 max_seconds）。纯执行任务可以直接开 Codex++/CLI，不必开反重力。</li>
         <li><b>大脑模型：</b>Carbon 和 NEON 都可以做 Brain；守卫允许 <span class="help-code">carbon|neon</span>（在 config.json 的 <span class="help-code">brain.model_pattern</span> 调整）。</li>
+        <li><b>NEON High 反复暂停 / EOF：</b>实测 <span class="help-code">gemini-4-neon-high</span> 会偶发 Google API EOF 并触发 <span class="help-code">api_error</span> 暂停；<span class="help-code">gemini-4-neon-medium</span> 和 <span class="help-code">gemini-4-carbon-medium</span> 正常。请在 Antigravity 模型选择器切到 Medium；暂停可用「恢复暂停」或 <span class="help-code">/bridge-resume</span> 清除。</li>
         <li><b>MCP / 页面显示 Failed to fetch：</b>旧版启动器后台会在窗口隐藏/最小化 3 分钟后自动退出；现已改为后台常驻 + 心跳。若仍失败，重新双击桌面「AgentHub 启动器」即可恢复，Antigravity 和正在跑的 Codex 不受影响。</li>
       </ul>
       <div class="modal-note info">详细文档：<span class="help-code">AgentHub\\launcher\\README.md</span></div>`;

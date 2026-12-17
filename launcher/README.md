@@ -80,6 +80,7 @@ Codex 路由控制假设 **Codex++ 运行在网关模式**（Codex 配置指向�
 
 - **MCP 连接**：读取 Antigravity 本地 daemon 的 `GetMcpServerStates` / `GetAllPlugins`，显示 `agent-bridge` 状态（READY / 连接异常 / 未加载 / 离线）、工具列表、插件版本、hooks/rules 与插件目录；
 - **桥接状态**：最近观测到的大脑模型、`brain.model_pattern` 守卫、执行器链、配额耗尽策略、暂停记录与「恢复暂停」；
+- **NEON High 注意**：实测 `gemini-4-neon-high` 会偶发 Google API EOF 并触发 `api_error` 暂停；`gemini-4-neon-medium` / `gemini-4-carbon-medium` 正常。反复暂停时请把 Antigravity 模型切到 Medium，并在启动器里点「恢复暂停」。
 - **最近委派**：读取 `state/runs` 中最近 6 条 `bridge_delegate` 运行记录；
 - 操作：`重新连接`（`RefreshMcpServers`，不重启 Antigravity）、`同步插件`（原地同步 `agent-bridge` 插件并重连；旧插件先备份）、`运行诊断`（`doctor --json`）、`恢复暂停`（`resume --backend all`，只清暂停不重跑）、`打开插件目录`。
 

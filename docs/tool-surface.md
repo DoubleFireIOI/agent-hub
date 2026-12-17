@@ -95,7 +95,7 @@ agent-bridge gateway clear
 
 - Codex：自动发现最新 `codex`（PATH / 配置 roots）；配置了 `gateway_models_url` 时从网关选最新 `gpt-<version>-astra`，否则用 `codex.model`/`model_fallbacks`；可显式锁定模型。
 - DSH：默认 Bailian `deepseek-v4.1-flash-1214`；`auto_upgrade:true` 时从 Bailian `/models` 选最新匹配；失败回退 `fallback_models`；需安装 DSH 并配置凭据。
-- 大脑：Antigravity UI 里手动选目标模型；`config.brain.model_pattern` 用于守卫/提示；`state/brain.json` 记录最近一次观测到的模型。
+- 大脑：Antigravity UI 里手动选目标模型；`config.brain.model_pattern` 用于守卫/提示；`state/brain.json` 记录最近一次观测到的模型。`gemini-4-neon-high` 当前偶发 Google API EOF，会触发 `api_error` 暂停；`gemini-4-neon-medium` / `gemini-4-carbon-medium` 实测正常，反复暂停时切到 Medium。
 
 ## 共享资产
 

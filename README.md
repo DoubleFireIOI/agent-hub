@@ -159,6 +159,7 @@ Windows 也可以直接用 `bin\agent-bridge.cmd`；POSIX 用 `./bin/agent-bridg
   - `PreToolUse`：模型守卫（调用桥接工具时检查模型）；
   - `Stop`：识别大脑额度/服务错误并暂停，避免循环。
 - **模型守卫**：默认 `brain.enforce_model=true`、`brain.enforce_scope="bridge"`；只有调用 `bridge_*`/`kb_*` 工具时检查当前模型名是否匹配 `brain.model_pattern`（默认 `carbon|neon`，Carbon 与 NEON 都允许）。普通对话可用其他模型。若你的模型 ID 两者都不含（例如中转站自定义 ID），改 `config.brain.model_pattern` 为对应正则；被拒时切换模型即可。
+- **NEON High 提示**：`gemini-4-neon-high` 偶发 Google API EOF，会触发 `api_error` 暂停；实测 `gemini-4-neon-medium` 与 `gemini-4-carbon-medium` 正常。反复暂停时请切到 Medium，再清暂停/继续。
 - 暂停显示：`state/quota.json`；`agent-bridge status` 查看。
 - 恢复：在 Antigravity 输入 `/bridge-resume`（默认清全部，可加 `codex|dsh|brain`），或 `agent-bridge resume --backend ...`；然后用 `bridge_delegate({resume:"<run_id>", ...})` 续作。恢复不会自动重跑。
 
