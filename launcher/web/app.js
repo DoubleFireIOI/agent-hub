@@ -405,6 +405,12 @@
       };
     }
     const mc = m.mcp || {};
+    if (m.plugin && m.plugin.disabled) {
+      if (mc.state === 'ready') {
+        return { label: '已关闭（旧连接）', pill: 'warn', dot: 'warn', detail: '插件已停用，但 Antigravity 仍加载着旧 MCP 连接；请重启 Antigravity，或稍后点「重新连接」使其彻底卸载。' };
+      }
+      return { label: '已关闭', pill: '', dot: 'off', detail: 'AgentHub MCP 功能已关闭（插件、hooks、rules 已移走）；打开上方开关即可恢复。' };
+    }
     const tools = Array.isArray(mc.tools) && mc.tools.length ? mc.tools : (m.expectedTools || []);
     const toolText = tools.length ? `${tools.length} 个工具` : '工具列表未知';
     switch (mc.state) {
@@ -415,12 +421,6 @@
       case 'connecting':
         return { label: '连接中', pill: 'warn', dot: 'warn', detail: 'Antigravity 正在启动或连接 agent-bridge MCP，请稍候刷新。' };
       case 'disabled':
-        if (m.plugin && m.plugin.disabled) {
-          if (mc.state === 'ready') {
-            return { label: '已关闭（旧连接）', pill: 'warn', dot: 'warn', detail: '插件已停用，但 Antigravity 仍加载着旧 MCP 连接；请重启 Antigravity，或稍后点「重新连接」使其彻底卸载。' };
-          }
-          return { label: '已关闭', pill: '', dot: 'off', detail: 'AgentHub MCP 功能已关闭（插件、hooks、rules 已移走）；打开上方开关即可恢复。' };
-        }
         return { label: '已禁用', pill: 'warn', dot: 'warn', detail: 'agent-bridge 插件在 Antigravity 中处于禁用状态，请在插件设置中启用后重新连接。' };
       case 'offline':
         return { label: 'Antigravity 未运行', pill: '', dot: 'off', detail: 'Antigravity 未运行，无法查询实时 MCP 连接；启动后可点「重新连接」查看。' };
