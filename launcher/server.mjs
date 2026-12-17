@@ -408,14 +408,11 @@ async function main() {
     process.exit(1);
   }
   openAppWindow(port);
-  // If the app window is closed, stop the backend after 3 minutes of no requests.
-  const idleTimer = setInterval(() => {
-    if (Date.now() - lastActivity > 180000) {
-      try { server.close(); } catch {}
-      process.exit(0);
-    }
-  }, 30000);
-  idleTimer.unref();
+  // Keep serving while the local machine is up. The previous 3-minute idle
+  // exit killed the backend whenever the app window was hidden/minimized (the
+  // page stops polling while hidden), so the next fetch failed with
+  // "Failed to fetch". The explicit "退出启动器" button still shuts it down;
+  // a second launch reuses an existing server.
 }
 
 main().catch((err) => {

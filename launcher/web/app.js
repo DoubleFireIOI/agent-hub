@@ -54,9 +54,18 @@
     loading: false,
     modal: null,
     pollTimer: null,
+    heartbeatTimer: null,
   };
 
   const $ = (sel) => document.querySelector(sel);
+
+  function friendlyError(err) {
+    const msg = err && err.message ? String(err.message) : String(err || '');
+    if (/Failed to fetch|NetworkError|Load failed|fetch failed|ECONNREFUSED|ERR_CONNECTION_REFUSED|ERR_CONNECTION_RESET/i.test(msg)) {
+      return '无法连接本地启动器后端（可能已退出）；请重新打开桌面「AgentHub 启动器」快捷方式。';
+    }
+    return msg || '未知错误';
+  }
 
   function escapeHtml(value) {
     return String(value == null ? '' : value).replace(/[&<>"']/g, (ch) => ({
@@ -449,6 +458,9 @@
     } else if (!state.mcp) {
       if (state.mcpError) { cls = 'err'; label = 'MCP 读取失败'; }
       else { label = 'MCP 读取中'; }
+    } else if (state.mcpError) {
+      cls = 'err';
+      label = 'MCP 读取失败';
     } else {
       const st = state.mcp.mcp && state.mcp.mcp.state;
       const off = Boolean(state.mcp.plugin && state.mcp.plugin.disabled);
@@ -547,6 +559,12 @@
     statusText.textContent = info.label;
     detailEl.className = `mcp-detail${mc.state === 'error' || mc.state === 'not_installed' ? ' error' : ''}`;
     detailEl.textContent = info.detail;
+    if (state.mcpError) {
+      detailEl.className = 'mcp-detail error';
+      detailEl.textContent = `${info.detail} 最近读取失败：${state.mcpError}`;
+      pill.className = 'pill err';
+      pill.textContent = '读取失败';
+    }
     sub.textContent = `${mc.serverName || 'agent-bridge'}${tools.length ? ` · ${tools.length} 个工具` : ''}`;
     toolsEl.innerHTML = !installed
       ? `<span class="mcp-empty" style="padding:0">${pluginDisabled ? 'MCP 已关闭，工具不可用' : '插件未安装'}</span>`
@@ -625,9 +643,9 @@
       state.mcpError = null;
       renderMcp();
     } catch (err) {
-      state.mcpError = err.message;
+      state.mcpError = friendlyError(err);
       renderMcp();
-      if (!opts.silent && state.data) toast(`读取 MCP 状态失败：${err.message}`, 'error');
+      if (!opts.silent && state.data) toast(`读取 MCP 状态失败：${state.mcpError}`, 'error');
     } finally {
       state.mcpLoading = false;
       if (state.data) renderRouteOverview();
@@ -862,8 +880,8 @@
       state.codexError = null;
       syncCodexDraft();
     } catch (err) {
-      state.codexError = err.message;
-      if (!opts.silent && state.data) toast(`读取 Codex 路由失败：${err.message}`, 'error');
+      state.codexError = friendlyError(err);
+      if (!opts.silent && state.data) toast(`读取 Codex 路由失败：${state.codexError}`, 'error');
     } finally {
       state.codexLoading = false;
       if (state.data) {
@@ -991,9 +1009,10 @@
       loadMcpState({ silent: true });
       loadCodexState({ silent: true });
     } catch (err) {
+      const msg = friendlyError(err);
       if (!state.data) {
         const bootSub = $('#bootSub');
-        if (bootSub) bootSub.textContent = `无法读取状态：${err.message}`;
+        if (bootSub) bootSub.textContent = `无法读取状态：${msg}`;
         const boot = $('#boot');
         if (boot) {
           let retry = $('#bootRetry');
@@ -1011,7 +1030,7 @@
           }
         }
       } else if (!opts.silent) {
-        toast(`刷新状态失败：${err.message}`, 'error');
+        toast(`刷新状态失败：${msg}`, 'error');
       }
     } finally {
       state.loading = false;
@@ -1343,6 +1362,7 @@
         <li><b>Codex 路由：</b>需要 Codex++ 网关运行中才能获取供应商/模型列表；应用后新开的 Codex 会话和 AgentHub 委派生效，已打开的 Codex 实例可能需要重启。若 Codex++ 后续重写了 Codex 配置，重新点一次「应用 Codex 路由」即可。</li>
         <li><b>Codex 跑着反重力还掉额度：</b>Brain 每次 <span class="help-code">bridge_wait</span> / <span class="help-code">bridge_status</span> 都是一次新的 Brain 推理（重发整段上下文）。长任务用 <span class="help-code">background:true</span>，收到 STARTED 后结束本轮、不要轮询；Stop hook 默认会在后台完成后自动唤醒一次（<span class="help-code">stop_wait</span>，可在 config.json 关闭或调 max_seconds）。纯执行任务可以直接开 Codex++/CLI，不必开反重力。</li>
         <li><b>大脑模型：</b>Carbon 和 NEON 都可以做 Brain；守卫允许 <span class="help-code">carbon|neon</span>（在 config.json 的 <span class="help-code">brain.model_pattern</span> 调整）。</li>
+        <li><b>MCP / 页面显示 Failed to fetch：</b>旧版启动器后台会在窗口隐藏/最小化 3 分钟后自动退出；现已改为后台常驻 + 心跳。若仍失败，重新双击桌面「AgentHub 启动器」即可恢复，Antigravity 和正在跑的 Codex 不受影响。</li>
       </ul>
       <div class="modal-note info">详细文档：<span class="help-code">AgentHub\\launcher\\README.md</span></div>`;
     showModal({
@@ -1584,7 +1604,7 @@
     } catch (err) {
       await alertModal({
         title: 'MCP 操作失败',
-        message: err.message,
+        message: friendlyError(err),
         icon: 'alert',
         iconTone: 'danger',
       });
@@ -1728,9 +1748,9 @@
       }
     } catch (err) {
       toggle.checked = !want;
-      state.mcpError = err.message;
+      const msg = friendlyError(err);
       renderMcp();
-      toast(`切换 MCP 失败：${err.message}`, 'error', 5000);
+      toast(`切换 MCP 失败：${msg}`, 'error', 5000);
     } finally {
       state.mcpBusy = false;
       renderMcp();
@@ -1771,7 +1791,7 @@
         buttonText: '好的',
       });
     } catch (err) {
-      await alertModal({ title: '应用 Codex 路由失败', message: err.message, icon: 'alert', iconTone: 'danger' });
+      await alertModal({ title: '应用 Codex 路由失败', message: friendlyError(err), icon: 'alert', iconTone: 'danger' });
     } finally {
       state.codexBusy = false;
       if (state.data) {
@@ -1889,6 +1909,13 @@
       if (document.hidden || state.loading || state.busy || state.modal) return;
       loadState({ silent: true });
     }, 6000);
+    // A lightweight heartbeat runs even while the window is hidden/minimized,
+    // so state polling is not the only thing keeping the local backend aware
+    // that the app window is still open.
+    if (state.heartbeatTimer) clearInterval(state.heartbeatTimer);
+    state.heartbeatTimer = setInterval(() => {
+      fetch('/api/ping', { cache: 'no-store' }).catch(() => {});
+    }, 20000);
   }
 
   function init() {

@@ -20,7 +20,7 @@
 - 会在 `http://127.0.0.1:31888/` 启动本地服务并打开 Edge/Chrome 应用窗口；若 31888 被占用会自动尝试 31889–31908。
 - 不需要命令行操作时，可给 `bin\AgentHubWeb.cmd` 或 `launcher\Start-AgentHubWeb.ps1` 建桌面快捷方式。
 - 旧版 WinForms 界面仍保留：`.\bin\AgentHubGui.cmd`；控制台菜单：`.\bin\AgentHubLauncher.cmd`。
-- 关掉窗口后，若 3 分钟没有请求，后台服务会自动退出；界面里的「退出启动器」会立即停止后台服务（不会关闭 Antigravity）。
+- 关闭窗口后后台服务不会因闲置自动退出（旧版 3 分钟闲置退出会在窗口隐藏/最小化时误杀后端，导致页面 `Failed to fetch`）；再次打开启动器会复用现有服务。需要停止时用界面里的「退出启动器」，它不会关闭 Antigravity。
 
 ## 界面
 
@@ -142,6 +142,7 @@ POST /api/shutdown
 - **Codex 路由显示离线**：Codex++ 没运行；启动器会用本地模型目录兜底，打开 Codex++ 后自动在线。
 - **MCP 显示离线 / 连接异常**：Antigravity 未运行，或插件未加载；打开 Antigravity 后点「重新连接」，必要时「同步插件」。
 - **MCP 显示已暂停**：`state/quota.json` 有暂停记录；点「恢复暂停」只清除暂停，不会自动重跑任务。
+- **MCP 显示 `Failed to fetch` / 无法连接本地启动器**：旧版后台会在窗口隐藏/最小化 3 分钟后自动退出；现已改为后台常驻 + 心跳，页面请求失败会显示友好提示。重新双击桌面「AgentHub 启动器」即可恢复，Antigravity / 正在跑的 Codex 不受影响。
 - **重启后显示旧状态**：Antigravity/Codex++ 重启会把旧 hub 文件留在磁盘；启动器会忽略本轮开机前的 hub，并以进程状态为准。
 
 ## 目录
