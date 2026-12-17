@@ -141,3 +141,21 @@ test('Stop hook allows stopping when there is no pending delegation', () => {
     fs.rmSync(hub.dir, { recursive: true, force: true });
   }
 });
+
+test('stop_wait.enabled=false writes no marker and never waits', () => {
+  const hub = makeHub();
+  try {
+    const cfgPath = path.join(hub.dir, 'config.json');
+    const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+    cfg.stop_wait.enabled = false;
+    fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2), 'utf8');
+    const conv = 'conv-disabled-' + Date.now();
+    const pre = runHookSync(hub, 'PreToolUse', preToolPayload(conv));
+    assert.equal(JSON.parse(pre.out).decision, 'allow');
+    assert.equal(fs.existsSync(path.join(hub.dir, 'state', 'hook-stop-wait')), false);
+    const stop = runHookSync(hub, 'Stop', stopPayload(conv));
+    assert.deepEqual(JSON.parse(stop.out), {});
+  } finally {
+    fs.rmSync(hub.dir, { recursive: true, force: true });
+  }
+});
