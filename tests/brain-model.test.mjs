@@ -70,3 +70,36 @@ test('PreInvocation guard allows NEON and terminates on unsupported models', () 
     fs.rmSync(hub.dir, { recursive: true, force: true });
   }
 });
+
+function stopPayload(model, error) {
+  return {
+    hookEventName: 'Stop', conversationId: 'conv-stop', modelName: model,
+    terminationReason: 'NO_TOOL_CALL', continuationActive: false, transcriptPath: '', error,
+  };
+}
+
+test('image-generation 503 is a tool failure and does not pause the Brain', () => {
+  const hub = makeHub();
+  try {
+    const imageError = 'image failed to generate: transport error (Unavailable, HTTP 503): No capacity available for model gemini-nano-banana-3 on the server: UNAVAILABLE (code 503): No capacity available for model gemini-nano-banana-3 on the server';
+    runHook(hub, 'Stop', stopPayload('gemini-4-hydrogen-tiered-high', imageError));
+    const quotaPath = path.join(hub.dir, 'state', 'quota.json');
+    const quota = fs.existsSync(quotaPath) ? JSON.parse(fs.readFileSync(quotaPath, 'utf8')) : { paused: {} };
+    assert.equal(quota.paused?.['brain:*'], undefined);
+  } finally {
+    fs.rmSync(hub.dir, { recursive: true, force: true });
+  }
+});
+
+test('a real brain-model capacity error still pauses the Brain', () => {
+  const hub = makeHub();
+  try {
+    const brainError = 'transport error (Unavailable, HTTP 503): No capacity available for model gemini-4-carbon-medium on the server';
+    runHook(hub, 'Stop', stopPayload('gemini-4-carbon-medium', brainError));
+    const quota = JSON.parse(fs.readFileSync(path.join(hub.dir, 'state', 'quota.json'), 'utf8'));
+    assert.ok(quota.paused?.['brain:*']);
+    assert.match(String(quota.paused['brain:*'].kind || ''), /model_unavailable|api_error|quota/);
+  } finally {
+    fs.rmSync(hub.dir, { recursive: true, force: true });
+  }
+});

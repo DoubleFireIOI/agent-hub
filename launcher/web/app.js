@@ -1366,6 +1366,7 @@
         <li><b>Codex 跑着反重力还掉额度：</b>Brain 每次 <span class="help-code">bridge_wait</span> / <span class="help-code">bridge_status</span> 都是一次新的 Brain 推理（重发整段上下文）。长任务用 <span class="help-code">background:true</span>，收到 STARTED 后结束本轮、不要轮询；Stop hook 默认会在后台完成后自动唤醒一次（<span class="help-code">stop_wait</span>，可在 config.json 关闭或调 max_seconds）。纯执行任务可以直接开 Codex++/CLI，不必开反重力。</li>
         <li><b>大脑模型：</b>Carbon 和 NEON 都可以做 Brain；守卫允许 <span class="help-code">carbon|neon</span>（在 config.json 的 <span class="help-code">brain.model_pattern</span> 调整）。</li>
         <li><b>NEON High 反复暂停 / EOF：</b>实测 <span class="help-code">gemini-4-neon-high</span> 会偶发 Google API EOF 并触发 <span class="help-code">api_error</span> 暂停；<span class="help-code">gemini-4-neon-medium</span> 和 <span class="help-code">gemini-4-carbon-medium</span> 正常。请在 Antigravity 模型选择器切到 Medium；暂停可用「恢复暂停」或 <span class="help-code">/bridge-resume</span> 清除。</li>
+        <li><b>生图/视频报 503 后 AgentHub 暂停：</b>这是 image/video 工具错误（如 <span class="help-code">gemini-nano-banana-3</span> 无容量），不是大脑模型故障；现已不会触发 AgentHub 暂停，错误会留在 Antigravity 里由正常流程处理。</li>
         <li><b>MCP / 页面显示 Failed to fetch：</b>旧版启动器后台会在窗口隐藏/最小化 3 分钟后自动退出；现已改为后台常驻 + 心跳。若仍失败，重新双击桌面「AgentHub 启动器」即可恢复，Antigravity 和正在跑的 Codex 不受影响。</li>
       </ul>
       <div class="modal-note info">详细文档：<span class="help-code">AgentHub\\launcher\\README.md</span></div>`;

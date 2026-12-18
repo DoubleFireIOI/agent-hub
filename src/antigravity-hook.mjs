@@ -94,6 +94,11 @@ function resumeScope(text) {
 }
 
 const BRAIN_ERROR_HINT = /API error|streamGenerateContent|quota|rate[\s_-]?limit|too many requests|resource[_\s-]?exhausted|exhausted|limit[\s_-]?reached|MODEL_CAPACITY|PREFILL_QUEUE|\b429\b|\b503\b|额度|配额|用量上限|上限已|余额不足|欠费|unauthori[sz]ed|invalid[_\s-]?(?:api[_\s-]?key|token)|模型.{0,20}(不可用|不存在)/i;
+// Image/video/audio generation runs through a separate media model
+// (e.g. gemini-nano-banana-3) and is a tool-level failure, not a Brain model
+// failure. It must not pause the bridge: Antigravity can surface the image
+// error to the user and continue the conversation.
+const TOOL_ONLY_ERROR_HINT = /(?:image|video|audio) failed to generate|failed to generate (?:an? )?(?:image|video|audio)|图片生成失败|图像生成失败|生图失败|视频生成失败|gemini-nano-banana|nano-banana|imagegen/i;
 
 function collectErrorStrings(payload, turnSteps) {
   const out = [];
@@ -114,6 +119,7 @@ function detectBrainPause(errorStrings, model) {
     if (/^file .* appears to be a binary file/i.test(raw)) continue;
     if (/^file does not exist/i.test(raw)) continue;
     if (/^cannot kill task/i.test(raw)) continue;
+    if (TOOL_ONLY_ERROR_HINT.test(raw)) continue;
     const cls = classifyError({ exitCode: 1, errorText: raw, backend: 'brain' });
     if (shouldPauseKind(cls.kind)) {
       return { kind: cls.kind, message: raw };
